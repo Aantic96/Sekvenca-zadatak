@@ -3,7 +3,7 @@ from PIL import Image
 
 from helpers import BASIC, font_bytes, image_bytes
 from recept.models import Palette, Slide
-from recept.render import FEED, TALL, Renderer, Theme, build_html, contrast_ratio, text_color
+from recept.render import FEED, TALL, Renderer, Theme, build_html, contrast_ratio, text_color, unknown_fonts
 
 LAYOUTS = ["cover", "profile", "product", "photo_text", "meme", "cta"]
 PALETTE = Palette(bg="#FDF7E3", ink="#172351", accent="#F4497D", extra=["#F5D56C"])
@@ -148,3 +148,14 @@ def test_photo_marked_whole_is_never_cropped(renderer, theme, files, tmp_path):
         assert all(image["fit"] == "contain" for image in result.images), layout
     cropped = renderer.slide(slide("cover", media_id="dog"), theme, files, FEED, tmp_path / "o.png", whole={"pack"})
     assert cropped.images[0]["fit"] == "cover"
+
+
+def test_font_name_is_matched_without_case(theme, files):
+    lower = Theme(palette=PALETTE, font_head="head", font_body="BODY", fonts=theme.fonts, logo=None)
+    html = build_html(slide(), lower, files, FEED)
+    assert "'Head', " in html and "'Body', " in html
+
+
+def test_font_names_without_a_file_are_listed(files):
+    assert unknown_fonts(["head", "Hed", None, ""], [files["Head"]]) == ["Hed"]
+

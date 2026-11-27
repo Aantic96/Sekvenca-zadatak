@@ -1,11 +1,12 @@
 import io
+import subprocess
 
 import pytest
 from PIL import Image
 
-from helpers import CROATIAN, HEIC, BASIC, font_bytes, image_bytes
-from recept.media import (MAX_IMAGE_BYTES, UploadError, add_font, add_image, candidate_colors, edge_color,
-                          font_missing, prepare_for_claude, trimmed)
+from helpers import CROATIAN, HEIC, BASIC, font_bytes, icc_profile, image_bytes
+from recept.media import (MAX_IMAGE_BYTES, UploadError, add_font, add_image, add_video, candidate_colors,
+                          edge_color, ffmpeg, font_missing, prepare_for_claude, trimmed, video_info)
 
 
 def test_image_is_saved_and_listed(project):
@@ -112,3 +113,46 @@ def test_phone_jpeg_with_second_image_is_accepted(project):
     assert Image.open(io.BytesIO(buffer.getvalue())).format == "MPO"
     item = add_image(project, "media", "IMG_0001.JPG", buffer.getvalue())
     assert (item.width, item.height) == (300, 200) and item.file.endswith(".jpg")
+
+
+def _with_profile(fmt, mode="RGB", color=(255, 0, 0), profile=None):
+    buffer = io.BytesIO()
+    Image.new(mode, (40, 30), color).save(buffer, fmt, icc_profile=profile if profile is not None else icc_profile())
+    return buffer.getvalue()
+
+
+def test_phone_colours_are_converted_to_srgb(project):
+    """Phone photos are often Display P3. Stored as sRGB, the browser, the palette and the edge colour agree."""
+    item = add_image(project, "media", "pas.jpg", _with_profile("JPEG"))
+    with Image.open(project.root / item.file) as stored:
+        red, green, _ = stored.convert("RGB").getpixel((20, 15))
+        assert green > 200 and red < 60 and not stored.info.get("icc_profile")
+
+
+def test_transparent_png_keeps_alpha_when_converted(project):
+    item = add_image(project, "logo", "logo.png", _with_profile("PNG", "RGBA", (255, 0, 0, 128)))
+    with Image.open(project.root / item.file) as stored:
+        red, green, _, alpha = stored.convert("RGBA").getpixel((20, 15))
+        assert green > 200 and red < 60 and alpha == 128
+
+
+def test_unreadable_colour_profile_is_kept_not_fatal(project):
+    item = add_image(project, "media", "pas.jpg", _with_profile("JPEG", profile=b"not a profile"))
+    with Image.open(project.root / item.file) as stored:
+        assert stored.info.get("icc_profile") == b"not a profile"
+
+
+def test_uploaded_video_loses_tags_but_keeps_rotation(project, tmp_path):
+    plain, tagged = tmp_path / "plain.mp4", tmp_path / "tagged.mov"
+    run = lambda *args: subprocess.run([ffmpeg(), "-y", "-loglevel", "error", *args], check=True)  # noqa: E731
+    run("-f", "lavfi", "-i", "color=c=blue:s=320x180:r=25:d=1", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(plain))
+    run("-display_rotation:v:0", "90", "-i", str(plain), "-c", "copy", "-metadata", "title=Tajna",
+        "-metadata", "location=+45.8150+015.9819/", str(tagged))
+    item = add_video(project, "IMG_0002.MOV", tagged.read_bytes(), source_url="vlastito", license_note="moje")
+    stored = project.root / item.file
+    text = subprocess.run([ffmpeg(), "-hide_banner", "-i", str(stored)], capture_output=True, text=True).stderr
+    assert "Tajna" not in text and "45.8150" not in text
+    info = video_info(stored)
+    assert (info.width, info.height) == (180, 320) and (item.width, item.height) == (180, 320)
+    assert [p.name for p in stored.parent.iterdir()] == [stored.name]  # no temporary copy left behind
+

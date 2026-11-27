@@ -22,8 +22,8 @@
 {% if msg %}<p class="flash ok">{{ msg }}</p>{% endif %}
 {% if err %}<p class="flash err">{{ err }}</p>{% endif %}
 {% if job %}
-  {% if job.running %}<p class="flash run" data-job="/p/{{ slug }}/job">⏳ Izvodi se: {{ job.step }}. Stranica će se osvježiti kad završi.</p>
-  {% elif job.status == "error" %}<p class="flash err">Zadnji korak ({{ job.step }}) nije uspio: {{ job.message }}</p>
+  {% if job.running %}<p class="flash run" data-job="/p/{{ slug }}/job">⏳ Izvodi se: {{ step_names.get(job.step, job.step) }}. Stranica će se osvježiti kad završi.</p>
+  {% elif job.status == "error" %}<p class="flash err">Zadnji korak ({{ step_names.get(job.step, job.step) }}) nije uspio: {{ job.message }}</p>
   {% elif job.message %}<p class="flash ok">{{ job.message }}</p>{% endif %}
 {% endif %}
 {% block content %}{% endblock %}

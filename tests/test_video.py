@@ -87,3 +87,14 @@ def test_frame_can_be_saved_as_cover(assets, reel):
 
 def test_result_is_readable_by_probe(reel):
     assert video_info(reel.path).seconds == reel.seconds
+
+
+def test_reel_has_no_tags_from_the_clip(assets):
+    tagged = assets["folder"] / "tagged.mp4"
+    subprocess.run([ffmpeg(), "-y", "-loglevel", "error", "-i", str(assets["short"]), "-c", "copy",
+                    "-metadata", "title=Tajna", "-metadata", "comment=45.8150 15.9819", str(tagged)], check=True)
+    assets["tagged"] = tagged
+    reel = build(assets, clip="tagged", name="tagged-reel.mp4")
+    text = subprocess.run([ffmpeg(), "-hide_banner", "-i", str(reel.path)], capture_output=True, text=True).stderr
+    assert "Tajna" not in text and "45.8150" not in text
+

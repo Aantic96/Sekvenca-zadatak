@@ -53,7 +53,8 @@ def build_reel(clip: Path, overlays: list[tuple[Path, float, float]], end_frame:
     out.parent.mkdir(parents=True, exist_ok=True)
     command = [
         ffmpeg(), "-y", "-hide_banner", "-loglevel", "error", *inputs,
-        "-filter_complex", ";".join(chain), "-map", "[out]", "-an",
+        "-filter_complex", ";".join(chain), "-map", "[out]", "-an", "-map_metadata", "-1", "-map_chapters", "-1",
+        "-fflags", "+bitexact",
         "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p", "-r", str(FPS),
         "-movflags", "+faststart", str(out),
     ]

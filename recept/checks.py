@@ -7,6 +7,7 @@ from typing import Literal
 from recept.config import Config
 from recept.models import Brief, CheckItem, Model, Post, Slide
 from recept.project import Project
+from recept.render import unknown_fonts
 
 CLOCK = re.compile(r"\b\d{1,2}:\d{2}\b")
 COUNTER = re.compile(r"\b\d+\s*/\s*\d+\b")
@@ -55,8 +56,8 @@ def _texts(post: Post) -> list[tuple[str, str]]:
     return found
 
 
-def _item(kind: str, n: int, detail: str, status: str, message: str) -> CheckItem:
-    return CheckItem(id=f"{kind}:{n}:{detail[:60]}", source="code", status=status, message=message, post_id=n)
+def _item(kind: str, n: int | None, detail: str, status: str, message: str) -> CheckItem:
+    return CheckItem(id=f"{kind}:{n or 'sve'}:{detail[:60]}", source="code", status=status, message=message, post_id=n)
 
 
 def run_code_checks(project: Project, config: Config | None = None) -> list[CheckItem]:
@@ -66,6 +67,10 @@ def run_code_checks(project: Project, config: Config | None = None) -> list[Chec
     media = {item.id: item for item in project.media()}
     titles = [f.text.split(": ", 1)[1] for f in facts.values() if f.text.startswith("Naziv proizvoda: ")]
     items: list[CheckItem] = []
+    fonts = [project.root / item.file for item in project.active_media() if item.kind == "font"]
+    for name in unknown_fonts([brief.font_head, brief.font_body], fonts):
+        items.append(_item("font", None, name, "warn", f"Font „{name}” nije dodan u projekt, pa objave koriste "
+                           "zamjenski font. Dodaj ga u briefu ili ispravi naziv."))
     for n in (1, 2, 3):
         post = project.load_current(f"post-{n}", Post)
         if post is None:

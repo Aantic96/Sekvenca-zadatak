@@ -12,7 +12,7 @@ from pathlib import Path
 
 import httpx
 from fontTools.ttLib import TTFont, TTLibError
-from PIL import Image, ImageChops, ImageOps, UnidentifiedImageError
+from PIL import Image, ImageChops, ImageCms, ImageOps, UnidentifiedImageError
 
 from recept.models import MediaItem, MediaKind
 from recept.project import Project, safe_filename
@@ -67,9 +67,27 @@ def _folder(project: Project, kind: str) -> Path:
 
 # images
 
+def _to_srgb(image: Image.Image, icc: bytes | None) -> tuple[Image.Image, bytes | None]:
+    """Pixels converted from the photo's colour profile (phones use Display P3) to plain sRGB.
+
+    Returns the image and the profile still to embed: none after a conversion, the original one if the
+    profile could not be read, so the browser can still show the colours correctly.
+    """
+    if not icc:
+        return image, None
+    try:
+        source = ImageCms.ImageCmsProfile(io.BytesIO(icc))
+        if image.mode == "P":
+            image = image.convert("RGBA")
+        mode = "RGBA" if image.mode == "RGBA" else "RGB"
+        return ImageCms.profileToProfile(image, source, ImageCms.createProfile("sRGB"), outputMode=mode), None
+    except (ImageCms.PyCMSError, OSError, ValueError, TypeError):
+        return image, icc
+
+
 def add_image(project: Project, kind: MediaKind, filename: str, data: bytes, *, source_url: str | None = None,
               license_note: str | None = None, is_label: bool = False, product_handle: str | None = None) -> MediaItem:
-    """Store an image upright and without metadata (no location data reaches the repo or the ZIP)."""
+    """Store an image upright, in sRGB and without metadata (no location data reaches the repo or the ZIP)."""
     if len(data) > MAX_IMAGE_BYTES:
         raise UploadError("Slika je veća od 15 MB.")
     if filename.lower().endswith((".heic", ".heif")) or data[4:12] in HEIC_BRANDS:
@@ -84,14 +102,14 @@ def add_image(project: Project, kind: MediaKind, filename: str, data: bytes, *, 
         raise UploadError(f"Format {image.format} nije podržan. Koristi JPG, PNG ili WebP.")
     if image.format == "MPO":  # phone and camera JPEGs with a second image (preview or gain map)
         image.seek(0)
-    upright = ImageOps.exif_transpose(image)
+    upright, icc = _to_srgb(ImageOps.exif_transpose(image), image.info.get("icc_profile"))
     as_jpeg = image.format in ("JPEG", "MPO")
     stem = Path(filename).stem or "slika"
     path = _folder(project, kind) / safe_filename(stem + (".jpg" if as_jpeg else ".png"), _folder(project, kind))
     if as_jpeg:
-        upright.convert("RGB").save(path, "JPEG", quality=95, subsampling=0)
+        upright.convert("RGB").save(path, "JPEG", quality=95, subsampling=0, icc_profile=icc)
     else:
-        upright.save(path, "PNG")
+        upright.save(path, "PNG", icc_profile=icc)
     return _register(project, kind, path, source_url=source_url, license_note=license_note,
                      width=upright.width, height=upright.height, is_label=is_label, product_handle=product_handle)
 
@@ -260,19 +278,32 @@ def video_info(path: Path) -> VideoInfo:
                      codec=stream["codec"], pix_fmt=stream["pix"], has_audio="Audio:" in text)
 
 
+def without_tags(source: Path, target: Path) -> None:
+    """A copy without location, dates, titles and chapters. Streams are copied unchanged; rotation is kept."""
+    container = {".webm": "webm", ".mov": "mov"}.get(target.suffix.lower(), "mp4")
+    command = [ffmpeg(), "-y", "-hide_banner", "-loglevel", "error", "-i", str(source),
+               "-map", "0:V:0", "-map", "0:a?", "-c", "copy", "-map_metadata", "-1", "-map_chapters", "-1",
+               "-fflags", "+bitexact", "-f", container, str(target)]
+    done = subprocess.run(command, capture_output=True, text=True)
+    if done.returncode != 0:
+        target.unlink(missing_ok=True)
+        raise UploadError(f"Video nije moguće spremiti bez metapodataka: {done.stderr.strip()[-300:]}")
+
+
 def add_video(project: Project, filename: str, data: bytes, *, source_url: str | None = None,
               license_note: str | None = None) -> MediaItem:
+    """Store a clip without its metadata, like photos: a phone video can carry the place it was filmed."""
     if not filename.lower().endswith(VIDEO_SUFFIXES):
         raise UploadError("Video mora biti MP4, MOV, M4V ili WebM.")
     if len(data) > MAX_VIDEO_BYTES:
         raise UploadError("Video je veći od 100 MB. Preuzmi HD verziju umjesto 4K.")
     folder = _folder(project, "media")
     path = folder / safe_filename(filename, folder)
-    path.write_bytes(data)
-    try:
-        info = video_info(path)
-    except UploadError:
-        path.unlink()
-        raise
+    with tempfile.TemporaryDirectory(prefix="recept-video-") as temporary:
+        original = Path(temporary) / f"original{path.suffix}"
+        original.write_bytes(data)
+        video_info(original)  # a clear message for files that are not videos
+        without_tags(original, path)
+    info = video_info(path)
     return _register(project, "media", path, source_url=source_url, license_note=license_note,
                      width=info.width, height=info.height)

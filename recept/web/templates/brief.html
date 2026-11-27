@@ -27,7 +27,7 @@
   <p class="row" style="margin-top:16px"><button name="action" value="save">Spremi</button><button class="primary" name="action" value="approve">Spremi i odobri</button></p>
 </form>
 
-{% set groups = [("instagram", "Snimke zaslona Instagram objava", "Barem 8: različite objave, karuseli, naslovne slike reelova i nekoliko s opisom i komentarima."), ("logo", "Logo", "PNG ili JPG."), ("product", "Fotografije proizvoda i etiketa", "Označi etiketu ako sliku treba pročitati."), ("reference", "Reference i uzori", ""), ("media", "Ostali materijali", "Npr. fotografija psa ili stock video. Upiši izvor i licencu.")] %}
+{% set groups = [("instagram", "Snimke zaslona Instagram objava", "Barem 8: različite objave, karuseli, naslovne slike reelova i nekoliko s opisom i komentarima."), ("logo", "Logo", "PNG ili JPG."), ("product", "Fotografije proizvoda i etiketa", "Upiši ili odaberi proizvod. Označi etiketu ako sliku treba pročitati."), ("reference", "Reference i uzori", ""), ("media", "Ostali materijali", "Npr. fotografija psa ili stock video. Upiši izvor i licencu.")] %}
 {% for kind, title, hint in groups %}
 <div class="card">
   <h2 style="margin-top:0">{{ title }} <span class="hint">{{ hint }}</span></h2>
@@ -44,6 +44,7 @@
         <form method="post" action="/p/{{ slug }}/media/{{ m.id }}">
           <input type="text" name="source_url" value="{{ m.source_url or '' }}" placeholder="Izvor (poveznica)">
           <input type="text" name="license_note" value="{{ m.license_note or '' }}" placeholder="Licenca / dopuštenje">
+          {% if m.kind == "product" %}<input type="text" name="product_handle" value="{{ m.product_handle or '' }}" list="proizvodi" placeholder="Proizvod">{% endif %}
           <button>Spremi</button>
         </form>
       </details>
@@ -56,11 +57,13 @@
     <input type="file" name="files" multiple required>
     <input type="text" name="source_url" placeholder="Izvor (poveznica)" style="max-width:240px">
     <input type="text" name="license_note" placeholder="Licenca / dopuštenje" style="max-width:220px">
-    {% if kind == "product" %}<label class="row" style="font-weight:400;margin:0"><input type="checkbox" name="is_label" value="1"> etiketa</label>{% endif %}
+    {% if kind == "product" %}<input type="text" name="product_handle" list="proizvodi" placeholder="Proizvod (npr. Apipet Chews Zen)" style="max-width:220px">
+    <label class="row" style="font-weight:400;margin:0"><input type="checkbox" name="is_label" value="1"> etiketa</label>{% endif %}
     <button>Dodaj</button>
   </form>
 </div>
 {% endfor %}
+<datalist id="proizvodi">{% for handle, title in products.items() %}<option value="{{ handle }}">{{ title }}</option>{% endfor %}</datalist>
 
 <div class="card">
   <h2 style="margin-top:0">Uvoz iz Shopify trgovine</h2>
@@ -78,6 +81,7 @@
 
 <div class="card">
   <h2 style="margin-top:0">Fontovi</h2>
+  {% for name in font_warnings %}<p class="flash err">Font „{{ name }}” nije dodan u projekt, pa će objave koristiti zamjenski font. Dodaj ga ovdje (Google Fonts ili datoteka) ili ispravi naziv u briefu.</p>{% endfor %}
   {% for item, family in fonts %}<span class="badge">{{ family }} · {{ item.file.split("/")[-1] }}</span> {% endfor %}
   <form method="post" action="/p/{{ slug }}/font" class="row" style="margin-top:10px"><input type="text" name="family" placeholder="Google Font, npr. Montserrat" style="max-width:300px" required><button>Dodaj s Google Fonts</button></form>
   <form method="post" action="/p/{{ slug }}/upload" enctype="multipart/form-data" class="row" style="margin-top:8px"><input type="hidden" name="kind" value="font"><input type="file" name="files" accept=".ttf,.otf" multiple required><input type="text" name="license_note" placeholder="Licenca fonta" style="max-width:220px"><button>Dodaj datoteku</button></form>

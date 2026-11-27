@@ -2,6 +2,7 @@
 
 import io
 import json
+import struct
 
 import httpx
 from fontTools.fontBuilder import FontBuilder
@@ -22,6 +23,34 @@ def image_bytes(width=200, height=100, color=(200, 30, 60), fmt="JPEG", orientat
     buffer = io.BytesIO()
     image.save(buffer, fmt, exif=exif.tobytes() if (orientation or gps) else b"")
     return buffer.getvalue()
+
+
+SRGB_D50 = {"red": (0.4361, 0.2225, 0.0139), "green": (0.3851, 0.7169, 0.0971), "blue": (0.1431, 0.0606, 0.7141)}
+
+
+def icc_profile(swap_red_green: bool = True) -> bytes:
+    """A minimal RGB display profile. With red and green swapped, (255, 0, 0) in it is green in sRGB."""
+    def s15(value: float) -> bytes:
+        return struct.pack(">i", round(value * 65536))
+
+    def xyz(values) -> bytes:
+        return b"XYZ \0\0\0\0" + b"".join(s15(v) for v in values)
+
+    red, green = (SRGB_D50["green"], SRGB_D50["red"]) if swap_red_green else (SRGB_D50["red"], SRGB_D50["green"])
+    curve = b"curv\0\0\0\0" + struct.pack(">IH", 1, 563) + b"\0\0"  # gamma 2.2
+    desc = b"desc\0\0\0\0" + struct.pack(">I", 5) + b"test\0" + b"\0" * 8 + b"\0" * 70
+    tags = [(b"desc", desc), (b"wtpt", xyz((0.9642, 1.0, 0.8249))), (b"rXYZ", xyz(red)), (b"gXYZ", xyz(green)),
+            (b"bXYZ", xyz(SRGB_D50["blue"])), (b"rTRC", curve), (b"gTRC", curve), (b"bTRC", curve)]
+    offset, table, data = 128 + 4 + 12 * len(tags), b"", b""
+    for signature, body in tags:
+        body += b"\0" * (-len(body) % 4)
+        table += signature + struct.pack(">II", offset + len(data), len(body))
+        data += body
+    size = offset + len(data)
+    header = (struct.pack(">I", size) + b"\0" * 4 + struct.pack(">I", 0x02100000) + b"mntrRGB XYZ " + b"\0" * 12
+              + b"acsp" + b"\0" * 28 + s15(0.9642) + s15(1.0) + s15(0.8249) + b"\0" * 48)
+    assert len(header) == 128
+    return header + struct.pack(">I", len(tags)) + table + data
 
 
 HEIC = b"\x00\x00\x00\x18ftypheic\x00\x00\x00\x00mif1heic" + b"\x00" * 64

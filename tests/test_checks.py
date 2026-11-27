@@ -220,3 +220,15 @@ def test_zip_keeps_the_users_earlier_versions(made, renderer):  # noqa: F811
     run_post(made, 1, ask=FakeAsk(by_step), renderer=renderer)
     names = set(zipfile.ZipFile(export_zip(finished(made, renderer))).namelist())
     assert "tvoje-verzije/post-1/user-1.json" in names
+
+
+def test_brief_font_without_a_file_warns(made):
+    from conftest import make_brief
+    from helpers import font_bytes
+    from recept.media import add_font
+
+    add_font(made, "Test.ttf", font_bytes(family="Test"), license_note="OFL")
+    made.save_current("brief", make_brief(font_head="Bakbak Onee", font_body="test"), None)
+    items = [item for item in run_code_checks(made) if item.id.startswith("font:")]
+    assert [(item.status, item.post_id) for item in items] == [("warn", None)] and "Bakbak Onee" in items[0].message
+

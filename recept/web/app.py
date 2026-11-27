@@ -1,6 +1,7 @@
 """The local web interface. Pages only read saved files; Claude is called only from the Run buttons."""
 
 import mimetypes
+import re
 import urllib.parse
 from pathlib import Path
 
@@ -20,7 +21,8 @@ from recept.facts import add_user_fact, confirm_fact
 from recept.jobs import Jobs, describe
 from recept.media import UploadError, add_font, add_image, add_video, fetch_google_font, font_family
 from recept.models import Analysis, Brief, CheckReport, Overlay, Palette, Plan, PlanPost, Post, Reel, Slide
-from recept.project import STEPS, Project, ProjectError
+from recept.project import STEPS, Project, ProjectError, slugify
+from recept.render import unknown_fonts
 from recept.shopify import ShopifyError, fetch_catalog, import_products, store_root
 from recept.steps.analysis import run_analysis
 from recept.steps.check import run_check, set_override
@@ -32,6 +34,9 @@ HERE = Path(__file__).parent
 PAGES = {"brief": "brief", "analiza": "analysis", "plan": "plan", "izrada": "post-1", "provjera": "check"}
 STATUS_LABELS = {"locked": "zaključano", "ready": "spremno", "draft": "nacrt", "approved": "odobreno",
                  "outdated": "zastarjelo"}
+STEP_NAMES = {"brief": "brief", "analysis": "analiza", "plan": "plan", "post-1": "objava 1", "post-2": "objava 2",
+              "post-3": "objava 3", "posts": "sve objave", "check": "provjera", "import": "uvoz proizvoda"}
+CHECK_ORDER = {"fail": 0, "warn": 1}  # what needs attention first; passes last
 VIDEO = (".mp4", ".mov", ".m4v", ".webm")
 
 
@@ -41,6 +46,11 @@ def _lines(text: str) -> list[str]:
 
 def _csv(text: str) -> list[str]:
     return [part.strip() for part in (text or "").replace("\n", ",").split(",") if part.strip()]
+
+
+def _handle(text: str | None) -> str | None:
+    """A product key in Shopify's handle form, so a typed name and an imported product match."""
+    return slugify(text) if text and re.search(r"\w", text) else None
 
 
 def _go(url: str, msg: str = "", err: str = "") -> RedirectResponse:
@@ -54,7 +64,7 @@ def create_app(base_dir: Path, config: Config | None = None, *, ask=ask_claude, 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     templates = Jinja2Templates(directory=HERE / "templates")
-    templates.env.globals.update(labels=STATUS_LABELS, steps=STEPS)
+    templates.env.globals.update(labels=STATUS_LABELS, steps=STEPS, step_names=STEP_NAMES)
     jobs = Jobs()
 
     @app.middleware("http")
@@ -70,7 +80,7 @@ def create_app(base_dir: Path, config: Config | None = None, *, ask=ask_claude, 
             running = jobs.state(parts[2])
             if running and running.running:  # a running step reads and writes the same files
                 back = urllib.parse.urlparse(request.headers.get("referer") or "").path or f"/p/{parts[2]}/brief"
-                return _go(back, err=f"Pričekaj da završi korak koji se izvodi ({running.step}).")
+                return _go(back, err=f"Pričekaj da završi korak koji se izvodi ({STEP_NAMES.get(running.step, running.step)}).")
         return await call_next(request)
 
     def get(slug: str) -> Project:
@@ -181,10 +191,24 @@ def create_app(base_dir: Path, config: Config | None = None, *, ask=ask_claude, 
     def brief_page(request: Request, slug: str):
         project = get(slug)
         brief = project.load_current("brief", Brief)
-        media = project.media()
+        media, facts, catalog = project.media(), project.facts(), catalog_for(project, brief)
         fonts = [(item, font_family(project.root / item.file)) for item in media if item.kind == "font"]
-        return page(request, "brief.html", project, brief=brief, media=media, fonts=fonts, facts=project.facts(),
-                    catalog=catalog_for(project, brief), video=VIDEO)
+        active_fonts = [project.root / item.file for item in project.active_media() if item.kind == "font"]
+        font_warnings = unknown_fonts([brief.font_head, brief.font_body], active_fonts) if brief else []
+        products: dict[str, str] = {}  # handle -> name, offered when a product photo is uploaded by hand
+        for fact in facts:
+            if fact.product_handle and fact.text.startswith("Naziv proizvoda: "):
+                products[fact.product_handle] = fact.text.split(": ", 1)[1]
+        for fact in facts:
+            if fact.product_handle:
+                products.setdefault(fact.product_handle, fact.product_handle)
+        for item in catalog.products if catalog else []:
+            products.setdefault(item.handle, item.title)
+        for name in brief.featured_products if brief else []:
+            if _handle(name):
+                products.setdefault(_handle(name), name)
+        return page(request, "brief.html", project, brief=brief, media=media, fonts=fonts, facts=facts,
+                    catalog=catalog, video=VIDEO, products=products, font_warnings=font_warnings)
 
     @app.post("/p/{slug}/brief")
     def brief_save(slug: str, brand_name: str = Form(""), instagram_url: str = Form(""), website_url: str = Form(""),
@@ -224,7 +248,7 @@ def create_app(base_dir: Path, config: Config | None = None, *, ask=ask_claude, 
                     add_video(project, name, data, **meta)
                 else:
                     add_image(project, kind, name, data, is_label=bool(is_label),
-                              product_handle=product_handle.strip() or None, **meta)
+                              product_handle=_handle(product_handle), **meta)
                 added += 1
         except UploadError as error:
             return _go(f"/p/{slug}/brief", err=error.message)
@@ -292,11 +316,13 @@ def create_app(base_dir: Path, config: Config | None = None, *, ask=ask_claude, 
         return _go(f"/p/{slug}/brief", msg=f"{media_id} je {'isključen' if any(m.id == media_id and not m.excluded for m in media) else 'vraćen'}.")
 
     @app.post("/p/{slug}/media/{media_id}")
-    def media_note(slug: str, media_id: str, source_url: str = Form(""), license_note: str = Form("")):
+    def media_note(slug: str, media_id: str, source_url: str = Form(""), license_note: str = Form(""),
+                   product_handle: str | None = Form(None)):
         project = get(slug)
-        media = [m.model_copy(update={"source_url": source_url.strip() or None,
-                                      "license_note": license_note.strip() or None}) if m.id == media_id else m
-                 for m in project.media()]
+        update = {"source_url": source_url.strip() or None, "license_note": license_note.strip() or None}
+        if product_handle is not None:  # only product photos have this field
+            update["product_handle"] = _handle(product_handle)
+        media = [m.model_copy(update=update) if m.id == media_id else m for m in project.media()]
         project.save_media(media)
         return _go(f"/p/{slug}/brief", msg=f"{media_id} ažuriran.")
 
@@ -444,7 +470,9 @@ def create_app(base_dir: Path, config: Config | None = None, *, ask=ask_claude, 
         report = project.load_current("check", CheckReport)
         exports = sorted((project.root / "export").glob("*.zip")) if (project.root / "export").is_dir() else []
         locked = None if project.can_run("check") or report else "Najprije odobri sve tri objave."
-        return page(request, "check.html", project, report=report, exportable=bool(report and can_export(report)),
+        items = sorted(report.items, key=lambda item: CHECK_ORDER.get(item.status, 2)) if report else []
+        return page(request, "check.html", project, report=report, items=items,
+                    exportable=bool(report and can_export(report)),
                     exports=[p.name for p in exports], locked=locked)
 
     @app.post("/p/{slug}/provjera/override")

@@ -95,6 +95,21 @@ def _font_faces(fonts: list[Path]) -> tuple[str, dict[str, list[tuple[int, Path]
     return "\n".join(css), families
 
 
+def _resolve(families: dict, name: str | None) -> str | None:
+    """The added font family a brief name refers to, ignoring case and extra spaces."""
+    cleaned = _safe_family(re.sub(r"\s+", " ", name or ""))
+    if cleaned is None:
+        return None
+    return next((family for family in families if family.lower() == cleaned.lower()), cleaned)
+
+
+def unknown_fonts(names: list[str | None], fonts: list[Path]) -> list[str]:
+    """Brief font names no added font file provides: their text would fall back to Helvetica."""
+    _, families = _font_faces(fonts)
+    wanted = dict.fromkeys(name.strip() for name in names if name and name.strip())
+    return [name for name in wanted if _resolve(families, name) not in families]
+
+
 def _weight(families, family: str | None, wanted: int) -> int:
     weights = [weight for weight, _ in families.get(family or "", [])]
     return min(weights, key=lambda weight: (abs(weight - wanted), -weight)) if weights else wanted
@@ -118,7 +133,7 @@ def _common(theme: Theme, size: tuple[int, int], panel: str, ink_minimum: float 
     accent, ink = _color(palette.accent, "#E91E63"), text_color(panel, palette, minimum=ink_minimum)
     pill_bg = accent if contrast_ratio(accent, panel) >= 1.5 else _color(palette.ink, "#111111")
     font_css, families = _font_faces(theme.fonts)
-    head, body = _safe_family(theme.font_head), _safe_family(theme.font_body)
+    head, body = _resolve(families, theme.font_head), _resolve(families, theme.font_body)
     stack = lambda family: (f"'{family}', " if family in families else "") + FALLBACK_FONTS  # noqa: E731
     return dict(
         w=size[0], h=size[1], frame_top=(size[1] - FRAME_HEIGHT) // 2, panel=panel, ink=ink,

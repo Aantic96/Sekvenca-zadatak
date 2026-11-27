@@ -266,3 +266,60 @@ def test_style_change_rerenders_on_approval_and_needs_a_new_check(made_project, 
     assert made_project.status("check") == "outdated"
     response = client.post(f"/p/{slug}/provjera/approve")
     assert "err=" in response.headers["location"] and made_project.status("check") == "outdated"
+
+
+def test_failures_are_listed_first(base, project):
+    from recept.models import CheckItem, CheckReport
+
+    items = [CheckItem(id=f"x:1:{status}", source="code", status=status, message=f"NALAZ-{status}", post_id=1)
+             for status in ("pass", "warn", "fail")]
+    project.save_current("check", CheckReport(items=items), None)
+    html = client_for(base, preflight=no_preflight).get("/p/test/provjera").text
+    assert html.index("NALAZ-fail") < html.index("NALAZ-warn") < html.index("NALAZ-pass")
+
+
+def test_running_step_is_named_in_croatian(base, project):
+    approve_brief(project)
+    release = threading.Event()
+
+    def slow(step):
+        release.wait(10)
+        return make_analysis()
+
+    client = client_for(base, ask=FakeAsk(slow))
+    client.post("/p/test/run/analysis")
+    try:
+        assert "Izvodi se: analiza." in client.get("/p/test/analiza").text
+        refused = client.post("/p/test/fact", data={"text": "Nešto"}, headers={"referer": "http://testserver/p/test/brief"})
+        assert "(analiza)" in client.get(refused.headers["location"]).text
+    finally:
+        release.set()
+        wait_idle(client)
+
+
+def test_product_photo_can_be_linked_to_a_product(base, project):
+    from datetime import date
+
+    from recept.models import Fact
+
+    project.save_facts([Fact(id="F01", text="Naziv proizvoda: ApiBites Sardina", kind="verified",
+                             source_type="product_import", source="https://test.example/products/apibites-sardina",
+                             checked_on=date.today(), product_handle="apibites-sardina")])
+    project.save_current("brief", make_brief(featured_products=["Apipet Chews Zen"]), None)
+    client = client_for(base, preflight=no_preflight)
+    html = client.get("/p/test/brief").text
+    assert '<option value="apibites-sardina">' in html and '<option value="apipet-chews-zen">' in html
+    files = [("files", ("zen.jpg", image_bytes(), "image/jpeg"))]
+    client.post("/p/test/upload", data={"kind": "product", "product_handle": "Apipet Chews Zen"}, files=files)
+    assert project.media()[0].product_handle == "apipet-chews-zen"
+    client.post("/p/test/media/M01", data={"source_url": "", "license_note": "Vlastita", "product_handle": "apibites-sardina"})
+    assert project.media()[0].product_handle == "apibites-sardina"
+    client.post("/p/test/media/M01", data={"source_url": "", "license_note": "Vlastita"})  # a form without the field
+    assert project.media()[0].product_handle == "apibites-sardina"
+
+
+def test_brief_warns_about_a_font_that_is_not_added(base, project):
+    project.save_current("brief", make_brief(font_head="Bakbak Onee"), None)
+    html = client_for(base, preflight=no_preflight).get("/p/test/brief").text
+    assert "Font „Bakbak Onee” nije dodan" in html
+
