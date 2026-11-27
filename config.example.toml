@@ -1,0 +1,19 @@
+# Kopiraj u config.toml i promijeni što želiš. Ne upisuj ključeve ni lozinke.
+
+# Model koji Claude Code koristi za svaki korak.
+model = "sonnet"
+
+# Koliko sekundi čekamo odgovor.
+timeout_s = 240
+
+# Najveća stranica slike koja se šalje na analizu, u pikselima.
+max_image_px = 1200
+
+port = 8000
+projects_dir = "projects"
+
+# Počeci riječi koji upućuju na tvrdnje o bolestima. Pogodak zaustavlja izvoz dok ga ne ispraviš ili obrazložiš.
+disease_stems = [
+    "liječ", "izliječ", "ozdrav", "sprječav", "spriječ", "terapij",
+    "bolest", "anksio", "artrit", "alergij", "upal",
+]
