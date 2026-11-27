@@ -36,10 +36,6 @@ def bad_numbers(text: str, fact_texts: list[str]) -> list[str]:
     return [token for token in NUMBER.findall(cleaned) if _value(token) not in known]
 
 
-def can_export(report) -> bool:
-    return all(item.status != "fail" or (item.override_reason or "").strip() for item in report.items)
-
-
 def _slides(post: Post) -> list[Slide]:
     return [*post.slides, *([post.reel.end_slide] if post.reel else [])]
 
@@ -106,7 +102,7 @@ def run_code_checks(project: Project, config: Config | None = None) -> list[Chec
         for media_id in sorted(used):
             item = media.get(media_id)
             if item is None or not (item.source_url or item.license_note):
-                items.append(_item("license", n, media_id, "fail", f"Dodaj izvor i licencu za materijal {media_id}."))
+                items.append(_item("license", n, media_id, "fail", f"Dodaj izvor ili licencu za materijal {media_id} (u briefu, ispod slike)."))
         items += _render_checks(project, n, post)
     return items
 

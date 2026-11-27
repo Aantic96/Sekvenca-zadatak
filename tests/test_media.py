@@ -156,3 +156,19 @@ def test_uploaded_video_loses_tags_but_keeps_rotation(project, tmp_path):
     assert (info.width, info.height) == (180, 320) and (item.width, item.height) == (180, 320)
     assert [p.name for p in stored.parent.iterdir()] == [stored.name]  # no temporary copy left behind
 
+
+
+def test_avif_saved_under_another_name_is_accepted(project):
+    """Browsers often save a website's AVIF image with a .png or .jpg name."""
+    buffer = io.BytesIO()
+    Image.new("RGBA", (40, 30), (255, 0, 0, 128)).save(buffer, "AVIF")
+    item = add_image(project, "logo", "logo.png", buffer.getvalue())
+    with Image.open(project.root / item.file) as stored:
+        assert stored.format == "PNG" and stored.convert("RGBA").getpixel((20, 15))[3] == 128
+
+
+def test_unsupported_format_names_the_real_format(project):
+    buffer = io.BytesIO()
+    Image.new("RGB", (40, 30)).save(buffer, "GIF")
+    with pytest.raises(UploadError, match=r"logo\.png.*GIF"):
+        add_image(project, "logo", "logo.png", buffer.getvalue())

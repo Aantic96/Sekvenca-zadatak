@@ -5,7 +5,7 @@ import pytest
 
 from fake_ask import FakeAsk
 from helpers import Shop, product
-from recept.checks import ClaudeReview, ReviewItem, bad_numbers, can_export, run_code_checks
+from recept.checks import ClaudeReview, ReviewItem, bad_numbers, run_code_checks
 from recept.export import export_zip
 from recept.models import CheckItem, CheckReport, Post
 from recept.project import ProjectError
@@ -149,14 +149,15 @@ def test_refresh_failure_is_a_warning(made, renderer):  # noqa: F811
     assert "prices" in kinds(report.items, "warn")
 
 
-def test_failed_check_blocks_export_until_reason(made, renderer):  # noqa: F811
+def test_failed_check_does_not_block_export(made, renderer):  # noqa: F811
+    """Findings inform; the person approving decides. The ZIP still shows what was left open."""
     edit(made, 3, renderer, body="Liječi sve.")
     approve_posts(made)
-    report = run_check(made, ask=FakeAsk(OK), refresh=False, renderer=renderer)
-    assert not can_export(report)
-    item = next(i for i in report.items if i.status == "fail")
-    assert can_export(set_override(made, item.id, "Citat iz priče psa, ne tvrdnja o proizvodu."))
-    assert not can_export(CheckReport(items=[item.model_copy(update={"override_reason": "  "})]))
+    run_check(made, ask=FakeAsk(OK), refresh=False, renderer=renderer)
+    made.approve("check")
+    with zipfile.ZipFile(export_zip(made)) as archive:
+        report = json.loads(archive.read("provjera.json"))
+    assert any(item["status"] == "fail" and not item["override_reason"] for item in report["data"]["items"])
 
 
 def test_override_survives_a_rerun(made, renderer):  # noqa: F811

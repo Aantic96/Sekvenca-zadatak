@@ -97,9 +97,10 @@ def add_image(project: Project, kind: MediaKind, filename: str, data: bytes, *, 
         image = Image.open(io.BytesIO(data))
         image.load()
     except (UnidentifiedImageError, OSError, SyntaxError, Image.DecompressionBombError):
-        raise UploadError(f"Datoteka {filename} nije ispravna slika (JPG, PNG ili WebP).") from None
-    if image.format not in ("JPEG", "MPO", "PNG", "WEBP"):
-        raise UploadError(f"Format {image.format} nije podržan. Koristi JPG, PNG ili WebP.")
+        raise UploadError(f"Datoteka {filename} nije ispravna slika (JPG, PNG, WebP ili AVIF).") from None
+    if image.format not in ("JPEG", "MPO", "PNG", "WEBP", "AVIF"):  # AVIF and WebP are stored as PNG
+        raise UploadError(f"Datoteka {filename} je zapravo u formatu {image.format}, a on nije podržan. "
+                          "Spremi je kao JPG ili PNG (npr. snimkom zaslona) i pokušaj ponovno.")
     if image.format == "MPO":  # phone and camera JPEGs with a second image (preview or gain map)
         image.seek(0)
     upright, icc = _to_srgb(ImageOps.exif_transpose(image), image.info.get("icc_profile"))

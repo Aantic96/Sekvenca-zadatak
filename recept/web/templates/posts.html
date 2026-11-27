@@ -37,7 +37,15 @@
       {% elif name != "cover.png" %}<img src="/p/{{ slug }}/file/4-posts/{{ v.step }}/render/{{ name }}?v={{ mtime }}" alt="{{ name }}">{% endif %}
     {% endfor %}
   </div>
-  <form method="post" action="/p/{{ slug }}/izrada/{{ v.n }}">
+  <form method="post" action="/p/{{ slug }}/izrada/{{ v.n }}/slika" enctype="multipart/form-data" class="row addimage">
+    <strong>Nova slika za</strong>
+    <select name="slide">{% for s in v.post.slides %}<option value="{{ loop.index0 }}">slajd {{ loop.index }}</option>{% endfor %}{% if v.post.reel %}<option value="end">završni kadar</option>{% endif %}</select>
+    <input type="file" name="files" accept="image/*" required>
+    <input type="text" name="source_url" placeholder="Izvor (poveznica)" style="max-width:200px">
+    <input type="text" name="license_note" placeholder="Licenca / dopuštenje" style="max-width:180px">
+    <button>Dodaj na slajd</button>
+  </form>
+  <form method="post" action="/p/{{ slug }}/izrada/{{ v.n }}" data-keep>
     {% for s in v.post.slides %}<div class="slide"><h3>Slajd {{ loop.index }}</h3>{{ slide_fields("s" ~ loop.index0, s, images) }}</div>{% endfor %}
     {% if v.post.reel %}
     <div class="slide"><h3>Reel</h3>
@@ -60,7 +68,7 @@
       </div>
       <p class="hint">Cilj: {{ v.post.goal }}<br>Obrazloženje: {{ v.post.reason }}</p>
     </div>
-    <p><button class="primary">Spremi i ponovno složi</button></p>
+    <p class="row"><button class="primary">Spremi</button> <span class="hint">Slike se ponovno slože na ovom računalu, bez Claudea.</span></p>
   </form>
   {% if v.ai %}
   <details><summary>Usporedi s AI verzijom</summary>

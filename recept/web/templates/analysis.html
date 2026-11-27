@@ -37,7 +37,7 @@
 {% set waiting = facts|rejectattr("usable")|rejectattr("kind", "equalto", "assumption")|list %}
 {% if waiting %}
 <div class="card"><h2 style="margin-top:0">Činjenice pročitane sa slika <span class="hint">potvrdi samo ono što je točno</span></h2>
-  <table>{% for f in waiting %}<tr><td>{{ f.id }}</td><td>{{ f.text }}</td><td>{{ f.source }}</td>
+  <table>{% for f in waiting %}<tr><td>{{ f.id }}</td><td>{{ f.text }}</td><td>{% if f.source.startswith("inputs/") %}<a href="/p/{{ slug }}/file/{{ f.source }}" target="_blank" title="Otvori u punoj veličini"><img src="/p/{{ slug }}/file/{{ f.source }}" class="mini" alt=""></a>{% endif %}<span class="hint">{{ f.source }}</span></td>
     <td><form method="post" action="/p/{{ slug }}/fact/{{ f.id }}/confirm"><input type="hidden" name="back" value="analiza"><button>Potvrdi</button></form></td></tr>{% endfor %}</table>
 </div>
 {% endif %}

@@ -6,5 +6,5 @@ __pycache__/
 dist/
 .DS_Store
 /config.toml
-/projects/*/export/
-/projects/*/.cache/
+# your projects: inputs, results and exports (the example is added on purpose at submission)
+/projects/

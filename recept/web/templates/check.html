@@ -9,19 +9,18 @@
 {% if report %}
 <div class="card">
   <table>
-    <tr><th>Stanje</th><th>Objava</th><th>Nalaz</th><th>Izvor</th><th>Razlog ako ostaje</th></tr>
+    <tr><th>Stanje</th><th>Objava</th><th>Nalaz</th><th>Izvor</th><th>Napomena <span class="hint">neobavezno</span></th></tr>
     {% for i in items %}
     <tr><td><span class="badge {{ i.status }}">{{ i.status }}</span></td><td>{{ i.post_id or "sve" }}</td><td>{{ i.message }}</td><td>{{ "kod" if i.source == "code" else "Claude" }}</td>
-      <td>{% if i.status == "fail" %}<form method="post" action="/p/{{ slug }}/provjera/override" class="row"><input type="hidden" name="item_id" value="{{ i.id }}"><input type="text" name="reason" value="{{ i.override_reason or '' }}" placeholder="Zašto je ovo u redu"><button>Spremi</button></form>{% endif %}</td></tr>
+      <td>{% if i.status == "fail" %}<form method="post" action="/p/{{ slug }}/provjera/override" class="row"><input type="hidden" name="item_id" value="{{ i.id }}"><input type="text" name="reason" value="{{ i.override_reason or '' }}" placeholder="Npr. zašto je ovo u redu"><button>Spremi</button></form>{% endif %}</td></tr>
     {% endfor %}
   </table>
 </div>
 <div class="card">
   <h2 style="margin-top:0">Ručna provjera</h2>
-  <p>Prije odobrenja pogledaj svaku sliku u punoj veličini: logo, pakiranje i etiketa izgledaju kao original, cijene i nazivi su točni, osobe na fotografijama smiju se koristiti.</p>
+  <p>Prije odobrenja pogledaj svaku sliku u punoj veličini: logo, pakiranje i etiketa izgledaju kao original, cijene i nazivi su točni, osobe na fotografijama smiju se koristiti. Nalazi provjere ne blokiraju izvoz: odluka je tvoja, a izvještaj ide u ZIP.</p>
   <div class="row">
-    <form method="post" action="/p/{{ slug }}/provjera/approve"><button class="primary" {{ "disabled" if not exportable }}>Odobri provjeru</button></form>
-    <form method="post" action="/p/{{ slug }}/export"><button class="go" {{ "disabled" if status["check"] != "approved" }}>Izvezi ZIP</button></form>
+    <form method="post" action="/p/{{ slug }}/provjera/approve"><button class="primary">Odobri i izvezi ZIP</button></form>
   </div>
   {% if exports %}<p>Izvezeno: {% for e in exports %}<a href="/p/{{ slug }}/file/export/{{ e }}">{{ e }}</a> {% endfor %}</p>{% endif %}
 </div>

@@ -6,8 +6,7 @@ from datetime import date
 from pathlib import Path
 
 from recept import project as project_module
-from recept.checks import can_export
-from recept.models import CheckReport, Post
+from recept.models import Post
 from recept.project import STEPS, Project, ProjectError
 
 FILES = {"brief": "brief.json", "analysis": "analiza.json", "plan": "plan.json", "check": "provjera.json"}
@@ -49,8 +48,6 @@ def export_zip(project: Project) -> Path:
     not_approved = [step for step in (*project_module.POSTS, "check") if project.status(step) != "approved"]
     if not_approved:
         raise ProjectError(f"Prije izvoza odobri: {', '.join(not_approved)}.")
-    if not can_export(project.load_current("check", CheckReport)):
-        raise ProjectError("Neke provjere nisu prošle. Ispravi ih ili upiši razlog.")
     out = project.root / "export" / f"{project.root.name}-{date.today():%Y-%m-%d}.zip"
     out.parent.mkdir(exist_ok=True)
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:

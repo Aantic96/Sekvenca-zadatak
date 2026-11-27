@@ -13,3 +13,42 @@ if (job) {
 // Buttons that start Claude or overwrite work ask first.
 document.querySelectorAll("form[data-confirm]").forEach((form) =>
   form.addEventListener("submit", (event) => { if (!confirm(form.dataset.confirm)) event.preventDefault(); }));
+
+// Typed text is never lost: a changed form marked data-keep (the brief, a post) is saved first
+// whenever another form on the page is sent. "Spremi sve" also sends chosen files not yet added.
+const kept = [...document.querySelectorAll("form[data-keep]")];
+kept.forEach((form) => form.addEventListener("input", () => { form.dataset.dirty = "1"; }));
+const send = async (form) => {
+  // getAttribute: a button named "action" (the brief's) would hide form.action
+  const response = await fetch(form.getAttribute("action"), { method: "POST", body: new FormData(form) });
+  const error = new URL(response.url).searchParams.get("err");
+  if (error) throw new Error(error);
+};
+const resend = (form, submitter) => {
+  if (submitter && submitter.name) {
+    form.append(Object.assign(document.createElement("input"), { type: "hidden", name: submitter.name, value: submitter.value }));
+  }
+  HTMLFormElement.prototype.submit.call(form);  // no second submit event, so no second confirm
+};
+document.querySelectorAll("form").forEach((form) => form.addEventListener("submit", async (event) => {
+  if (event.defaultPrevented) return;  // cancelled in a confirm dialog
+  const pending = kept.filter((other) => other !== form && other.dataset.dirty);
+  const uploads = event.submitter && "all" in event.submitter.dataset
+    ? [...document.querySelectorAll("form[data-upload]")].filter((f) => [...f.querySelectorAll("input[type=file]")].some((i) => i.files.length))
+    : [];
+  if (!pending.length && !uploads.length) return;
+  event.preventDefault();
+  try {
+    for (const other of [...pending, ...uploads]) { await send(other); delete other.dataset.dirty; }
+  } catch (error) { alert(error.message); return; }
+  resend(form, event.submitter);
+}));
+
+// Filter a long list (the store's products) as you type; letters with or without accents match.
+const plain = (text) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+document.querySelectorAll("[data-filter]").forEach((box) => box.addEventListener("input", () => {
+  const query = plain(box.value.trim());
+  document.querySelectorAll(`#${box.dataset.filter} label`).forEach((label) => {
+    label.style.display = plain(label.textContent).includes(query) ? "" : "none";
+  });
+}));

@@ -323,3 +323,117 @@ def test_brief_warns_about_a_font_that_is_not_added(base, project):
     html = client_for(base, preflight=no_preflight).get("/p/test/brief").text
     assert "Font „Bakbak Onee” nije dodan" in html
 
+
+
+def test_licence_is_asked_only_where_media_can_be_published(base, project):
+    client = client_for(base, preflight=no_preflight)
+    html = client.get("/p/test/brief").text
+    forms = {chunk.split('"', 1)[0]: chunk.split("</form>", 1)[0] for chunk in html.split('name="kind" value="')[1:]}
+    assert {kind for kind, form in forms.items() if 'name="license_note"' in form} == {"product", "media", "font"}
+    assert all('name="source_url"' in forms[kind] for kind in ("instagram", "logo", "reference", "product", "media"))
+    files = [("files", ("objava.png", image_bytes(fmt="PNG"), "image/png"))]
+    client.post("/p/test/upload", data={"kind": "instagram", "license_note": "stara napomena"}, files=files)
+    client.post("/p/test/media/M01", data={"source_url": "https://www.instagram.com/p/abc/"})  # no licence field
+    item = project.media()[0]
+    assert item.source_url == "https://www.instagram.com/p/abc/" and item.license_note == "stara napomena"
+
+
+def test_brief_page_offers_products_from_the_saved_catalog(base, project):
+    import json
+    from datetime import datetime
+
+    from helpers import product
+
+    project.save_current("brief", make_brief(website_url="https://test.example/"), None)
+    cache = project.root / ".cache" / "shopify" / "test.example.json"
+    cache.parent.mkdir(parents=True)
+    cache.write_text(json.dumps({"fetched_at": datetime.now().isoformat(), "products": [product()]}))
+    response = client_for(base, preflight=no_preflight).get("/p/test/brief")
+    assert response.status_code == 200
+    assert '<option value="apibites-sardina">ApiBites Sardina</option>' in response.text
+
+
+def test_open_failures_do_not_block_approval_or_export(made_project, renderer):  # noqa: F811
+    from recept.checks import ClaudeReview, ReviewItem
+    from recept.steps.check import run_check
+
+    slug = made_project.root.name
+    for n in (1, 2, 3):
+        made_project.approve(f"post-{n}")
+    failing = ClaudeReview(items=[ReviewItem(post_id=2, status="fail", message="Skrivena tvrdnja.")])
+    run_check(made_project, ask=FakeAsk(failing), refresh=False, renderer=renderer)
+    client = client_for(made_project.root.parent)
+    assert "disabled" not in client.get(f"/p/{slug}/provjera").text.split("Odobri provjeru")[0].rsplit("<form", 1)[1]
+    client.post(f"/p/{slug}/provjera/approve")
+    assert made_project.status("check") == "approved"
+    response = client.post(f"/p/{slug}/export")
+    assert client.get(response.headers["location"]).content[:2] == b"PK"
+
+
+
+def _unconfirmed_fact(project, source="inputs/instagram/objava.jpg"):
+    from datetime import date
+
+    from recept.models import Fact
+
+    project.save_facts([Fact(id="F01", text="178 g", kind="verified", source_type="screenshot", source=source,
+                             checked_on=date.today())])
+
+
+def test_facts_read_from_images_show_the_image(base, project):
+    approve_brief(project)
+    project.save_current("analysis", make_analysis(), None)
+    _unconfirmed_fact(project)
+    html = client_for(base, preflight=no_preflight).get("/p/test/analiza").text
+    assert '<img src="/p/test/file/inputs/instagram/objava.jpg"' in html
+
+
+def test_post_page_adds_an_image_to_a_chosen_slide(made_project):
+    slug, client = made_project.root.name, client_for(made_project.root.parent)
+    page = client.get(f"/p/{slug}/izrada").text
+    assert "Spremi i ponovno složi" not in page and ">Spremi</button>" in page
+    files = [("files", ("pas-u-krevetu.jpg", image_bytes(1200, 1200), "image/jpeg"))]
+    response = client.post(f"/p/{slug}/izrada/3/slika", data={"slide": "0", "source_url": "https://pexels.example/2",
+                                                              "license_note": "Pexels"}, files=files)
+    location = response.headers["location"]
+    assert "/izrada?msg=" in location and location.endswith("#objava-3")  # the message reaches the page
+    added = made_project.media()[-1]
+    assert added.kind == "media" and added.license_note == "Pexels"
+    assert made_project.load_current("post-3", Post).slides[0].media_id == added.id
+    client.post(f"/p/{slug}/izrada/2/slika", data={"slide": "end", "license_note": "Vlastita"}, files=files)
+    assert made_project.load_current("post-2", Post).reel.end_slide.media_id == made_project.media()[-1].id
+
+
+def test_brief_is_saved_and_approved_from_one_bar_at_the_bottom(base, project):
+    html = client_for(base, preflight=no_preflight).get("/p/test/brief").text
+    assert html.count('value="approve"') == 1 and 'form="brief"' in html
+    assert html.index('value="approve"') > html.index("Dodaj činjenicu")
+
+
+def test_product_list_can_be_searched(base, project):
+    import json
+    from datetime import datetime
+
+    from helpers import product
+
+    project.save_current("brief", make_brief(website_url="https://test.example/"), None)
+    cache = project.root / ".cache" / "shopify" / "test.example.json"
+    cache.parent.mkdir(parents=True)
+    cache.write_text(json.dumps({"fetched_at": datetime.now().isoformat(), "products": [product()]}))
+    html = client_for(base, preflight=no_preflight).get("/p/test/brief").text
+    assert 'data-filter="proizvodi-trgovine"' in html and 'id="proizvodi-trgovine"' in html
+
+
+def test_one_button_approves_the_check_and_exports(made_project, renderer):  # noqa: F811
+    from recept.steps.check import run_check
+    from test_checks import OK
+
+    slug = made_project.root.name
+    for n in (1, 2, 3):
+        made_project.approve(f"post-{n}")
+    run_check(made_project, ask=FakeAsk(OK), refresh=False, renderer=renderer)
+    client = client_for(made_project.root.parent)
+    page = client.get(f"/p/{slug}/provjera").text
+    assert "Odobri i izvezi ZIP" in page and "Izvezi ZIP</button>" not in page.replace("Odobri i izvezi ZIP", "")
+    response = client.post(f"/p/{slug}/provjera/approve")
+    assert made_project.status("check") == "approved" and response.headers["location"].endswith(".zip")

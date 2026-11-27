@@ -12,7 +12,6 @@ from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
-from recept.checks import can_export
 from recept.claude import ask as ask_claude
 from recept.claude import preflight
 from recept.config import Config
@@ -54,8 +53,9 @@ def _handle(text: str | None) -> str | None:
 
 
 def _go(url: str, msg: str = "", err: str = "") -> RedirectResponse:
+    path, hash_, fragment = url.partition("#")  # the message must come before #objava-N to reach the page
     query = urllib.parse.urlencode({k: v for k, v in (("msg", msg), ("err", err)) if v})
-    return RedirectResponse(url + (f"?{query}" if query else ""), status_code=303)
+    return RedirectResponse(path + (f"?{query}" if query else "") + hash_ + fragment, status_code=303)
 
 
 def create_app(base_dir: Path, config: Config | None = None, *, ask=ask_claude, preflight_fn=preflight,
@@ -202,8 +202,8 @@ def create_app(base_dir: Path, config: Config | None = None, *, ask=ask_claude, 
         for fact in facts:
             if fact.product_handle:
                 products.setdefault(fact.product_handle, fact.product_handle)
-        for item in catalog.products if catalog else []:
-            products.setdefault(item.handle, item.title)
+        for item in catalog.products if catalog else []:  # Shopify's JSON, kept as dictionaries
+            products.setdefault(item["handle"], item["title"])
         for name in brief.featured_products if brief else []:
             if _handle(name):
                 products.setdefault(_handle(name), name)
@@ -316,10 +316,12 @@ def create_app(base_dir: Path, config: Config | None = None, *, ask=ask_claude, 
         return _go(f"/p/{slug}/brief", msg=f"{media_id} je {'isključen' if any(m.id == media_id and not m.excluded for m in media) else 'vraćen'}.")
 
     @app.post("/p/{slug}/media/{media_id}")
-    def media_note(slug: str, media_id: str, source_url: str = Form(""), license_note: str = Form(""),
+    def media_note(slug: str, media_id: str, source_url: str = Form(""), license_note: str | None = Form(None),
                    product_handle: str | None = Form(None)):
         project = get(slug)
-        update = {"source_url": source_url.strip() or None, "license_note": license_note.strip() or None}
+        update = {"source_url": source_url.strip() or None}
+        if license_note is not None:  # only material that can appear in a post has this field
+            update["license_note"] = license_note.strip() or None
         if product_handle is not None:  # only product photos have this field
             update["product_handle"] = _handle(product_handle)
         media = [m.model_copy(update=update) if m.id == media_id else m for m in project.media()]
@@ -448,6 +450,32 @@ def create_app(base_dir: Path, config: Config | None = None, *, ask=ask_claude, 
             return _go(f"/p/{slug}/izrada", err=f"Objava {n}: {describe(error)}")
         return _go(f"/p/{slug}/izrada#objava-{n}", msg=f"Objava {n} je spremljena i ponovno složena.")
 
+    @app.post("/p/{slug}/izrada/{n}/slika")
+    def post_image(slug: str, n: int, files: list[UploadFile] = File(...), slide: str = Form("0"),
+                   source_url: str = Form(""), license_note: str = Form("")):
+        """Upload a photo and put it on one slide right away, without going back to the brief."""
+        project = get(slug)
+        post = project.load_current(f"post-{n}", Post) if n in (1, 2, 3) else None
+        if post is None:
+            raise HTTPException(404)
+        if not (slide == "end" and post.reel) and not (slide.isdigit() and int(slide) < len(post.slides)):
+            return _go(f"/p/{slug}/izrada#objava-{n}", err="Odaberi slajd za sliku.")
+        try:
+            upload = files[0]
+            item = add_image(project, "media", upload.filename or "slika", upload.file.read(),
+                             source_url=source_url.strip() or None, license_note=license_note.strip() or None)
+            if slide == "end":
+                end = post.reel.end_slide.model_copy(update={"media_id": item.id})
+                post = post.model_copy(update={"reel": post.reel.model_copy(update={"end_slide": end})})
+            else:
+                slides = [s.model_copy(update={"media_id": item.id}) if i == int(slide) else s
+                          for i, s in enumerate(post.slides)]
+                post = post.model_copy(update={"slides": slides})
+            save_edit(project, n, post)
+        except (ValueError, ValidationError, UploadError) as error:
+            return _go(f"/p/{slug}/izrada#objava-{n}", err=f"Objava {n}: {describe(error)}")
+        return _go(f"/p/{slug}/izrada#objava-{n}", msg=f"Slika {item.id} je dodana i objava {n} ponovno složena.")
+
     @app.post("/p/{slug}/approve/{step}")
     def approve(slug: str, step: str):
         project = get(slug)
@@ -472,7 +500,6 @@ def create_app(base_dir: Path, config: Config | None = None, *, ask=ask_claude, 
         locked = None if project.can_run("check") or report else "Najprije odobri sve tri objave."
         items = sorted(report.items, key=lambda item: CHECK_ORDER.get(item.status, 2)) if report else []
         return page(request, "check.html", project, report=report, items=items,
-                    exportable=bool(report and can_export(report)),
                     exports=[p.name for p in exports], locked=locked)
 
     @app.post("/p/{slug}/provjera/override")
@@ -482,7 +509,7 @@ def create_app(base_dir: Path, config: Config | None = None, *, ask=ask_claude, 
             set_override(project, item_id, reason)
         except (KeyError, AttributeError):
             raise HTTPException(404) from None
-        return _go(f"/p/{slug}/provjera", msg="Razlog je spremljen.")
+        return _go(f"/p/{slug}/provjera", msg="Napomena je spremljena.")
 
     @app.post("/p/{slug}/provjera/approve")
     def check_approve(slug: str):
@@ -490,12 +517,14 @@ def create_app(base_dir: Path, config: Config | None = None, *, ask=ask_claude, 
         report = project.load_current("check", CheckReport)
         if report is None:
             return _go(f"/p/{slug}/provjera", err="Najprije pokreni provjeru.")
-        if not can_export(report):
-            return _go(f"/p/{slug}/provjera", err="Ispravi neuspjele provjere ili upiši razlog za svaku.")
         if project.status("check") == "outdated":
             return _go(f"/p/{slug}/provjera", err="Nešto se promijenilo nakon provjere. Pokreni provjeru ponovno.")
         project.approve("check")
-        return _go(f"/p/{slug}/provjera", msg="Provjera je odobrena.")
+        try:
+            path = export_zip(project)
+        except ProjectError as error:
+            return _go(f"/p/{slug}/provjera", err=f"Provjera je odobrena, ali izvoz nije uspio: {error}")
+        return _go(f"/p/{slug}/file/export/{path.name}")
 
     @app.post("/p/{slug}/export")
     def export(slug: str):

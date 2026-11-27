@@ -4,7 +4,7 @@
 <h1>1. Brief i ulazi</h1>
 <p class="lead">Upiši podatke o brendu i dodaj materijale. Sve ostaje u mapi projekta na ovom računalu; slike koje Claude treba pregledati šalju se Anthropicu kad pokreneš korak.</p>
 
-<form method="post" action="/p/{{ slug }}/brief" class="card">
+<form method="post" action="/p/{{ slug }}/brief" class="card" id="brief" data-keep>
   <div class="grid2">
     <div><label>Naziv brenda</label><input type="text" name="brand_name" value="{{ brief.brand_name if brief }}"></div>
     <div><label>Instagram profil</label><input type="url" name="instagram_url" value="{{ brief.instagram_url if brief }}" placeholder="https://www.instagram.com/..."></div>
@@ -24,11 +24,11 @@
     <div><label>Font za naslove <span class="hint">naziv obitelji, npr. Bakbak One</span></label><input type="text" name="font_head" value="{{ brief.font_head or '' if brief }}"></div>
     <div><label>Font za tekst</label><input type="text" name="font_body" value="{{ brief.font_body or '' if brief }}"></div>
   </div>
-  <p class="row" style="margin-top:16px"><button name="action" value="save">Spremi</button><button class="primary" name="action" value="approve">Spremi i odobri</button></p>
 </form>
 
-{% set groups = [("instagram", "Snimke zaslona Instagram objava", "Barem 8: različite objave, karuseli, naslovne slike reelova i nekoliko s opisom i komentarima."), ("logo", "Logo", "PNG ili JPG."), ("product", "Fotografije proizvoda i etiketa", "Upiši ili odaberi proizvod. Označi etiketu ako sliku treba pročitati."), ("reference", "Reference i uzori", ""), ("media", "Ostali materijali", "Npr. fotografija psa ili stock video. Upiši izvor i licencu.")] %}
+{% set groups = [("instagram", "Snimke zaslona Instagram objava", "Barem 8: različite objave, karuseli, naslovne slike reelova i nekoliko s opisom i komentarima. Poveznica na objavu je preporučena; kad dodaješ više snimki odjednom, upiši je svakoj posebno ispod slike."), ("logo", "Logo", "PNG ili JPG."), ("product", "Fotografije proizvoda i etiketa", "Upiši ili odaberi proizvod. Označi etiketu ako sliku treba pročitati. Izvor ili licenca potrebni su samo za ono što ide u objavu."), ("reference", "Reference i uzori", ""), ("media", "Ostali materijali", "Npr. fotografija psa ili stock video. Izvor ili licenca potrebni su samo za ono što ide u objavu.")] %}
 {% for kind, title, hint in groups %}
+{% set publishable = kind in ("product", "media") %}
 <div class="card">
   <h2 style="margin-top:0">{{ title }} <span class="hint">{{ hint }}</span></h2>
   {% set items = media|selectattr("kind", "equalto", kind)|list %}
@@ -40,10 +40,10 @@
       {% if m.file.lower().endswith(video) %}<video src="/p/{{ slug }}/file/{{ m.file }}" muted></video>{% else %}<img src="/p/{{ slug }}/file/{{ m.file }}" loading="lazy" alt="">{% endif %}
       <strong>{{ m.id }}</strong> {{ m.file.split("/")[-1] }}{% if m.is_label %} · etiketa{% endif %}{% if m.product_handle %} · {{ m.product_handle }}{% endif %}{% if m.excluded %} · <em>isključeno</em>{% endif %}
       <form method="post" action="/p/{{ slug }}/media/{{ m.id }}/exclude" style="margin-top:4px"><button>{{ "Vrati" if m.excluded else "Isključi" }}</button></form>
-      <details><summary>izvor i licenca</summary>
+      <details><summary>{{ "izvor i licenca" if publishable else "poveznica" }}</summary>
         <form method="post" action="/p/{{ slug }}/media/{{ m.id }}">
           <input type="text" name="source_url" value="{{ m.source_url or '' }}" placeholder="Izvor (poveznica)">
-          <input type="text" name="license_note" value="{{ m.license_note or '' }}" placeholder="Licenca / dopuštenje">
+          {% if publishable %}<input type="text" name="license_note" value="{{ m.license_note or '' }}" placeholder="Licenca / dopuštenje">{% endif %}
           {% if m.kind == "product" %}<input type="text" name="product_handle" value="{{ m.product_handle or '' }}" list="proizvodi" placeholder="Proizvod">{% endif %}
           <button>Spremi</button>
         </form>
@@ -52,11 +52,11 @@
     {% endfor %}
   </div>
   {% endif %}
-  <form method="post" action="/p/{{ slug }}/upload" enctype="multipart/form-data" class="row" style="margin-top:12px">
+  <form method="post" action="/p/{{ slug }}/upload" enctype="multipart/form-data" class="row" style="margin-top:12px" data-upload>
     <input type="hidden" name="kind" value="{{ kind }}">
     <input type="file" name="files" multiple required>
-    <input type="text" name="source_url" placeholder="Izvor (poveznica)" style="max-width:240px">
-    <input type="text" name="license_note" placeholder="Licenca / dopuštenje" style="max-width:220px">
+    <input type="text" name="source_url" placeholder="{{ 'Poveznica na objavu' if kind == 'instagram' else 'Izvor (poveznica)' }}" style="max-width:240px">
+    {% if publishable %}<input type="text" name="license_note" placeholder="Licenca / dopuštenje" style="max-width:220px">{% endif %}
     {% if kind == "product" %}<input type="text" name="product_handle" list="proizvodi" placeholder="Proizvod (npr. Apipet Chews Zen)" style="max-width:220px">
     <label class="row" style="font-weight:400;margin:0"><input type="checkbox" name="is_label" value="1"> etiketa</label>{% endif %}
     <button>Dodaj</button>
@@ -66,12 +66,12 @@
 <datalist id="proizvodi">{% for handle, title in products.items() %}<option value="{{ handle }}">{{ title }}</option>{% endfor %}</datalist>
 
 <div class="card">
-  <h2 style="margin-top:0">Uvoz iz Shopify trgovine</h2>
+  <div class="row" style="justify-content:space-between"><h2 style="margin:0">Uvoz iz Shopify trgovine</h2>{% if catalog %}<input type="search" data-filter="proizvodi-trgovine" placeholder="Traži proizvod" style="max-width:240px">{% endif %}</div>
   <form method="post" action="/p/{{ slug }}/shop" class="row"><button>Dohvati proizvode s {{ brief.website_url if brief and brief.website_url else "web-stranice" }}</button></form>
   {% if catalog %}
   <p class="lead">Katalog od {{ catalog.fetched_at.strftime("%d.%m.%Y. %H:%M") }}{% if catalog.from_cache %} (spremljeno){% endif %}: {{ catalog.products|length }} proizvoda. Uvoz stvara činjenice (naziv, opis, cijena, dostupnost) i preuzima do 6 fotografija po proizvodu.</p>
   <form method="post" action="/p/{{ slug }}/shop/import">
-    <div style="max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px">
+    <div id="proizvodi-trgovine" style="max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px">
       {% for p in catalog.products %}<label style="font-weight:400;margin:2px 0"><input type="checkbox" name="handles" value="{{ p.handle }}"> {{ p.title }}</label>{% endfor %}
     </div>
     <p><button class="primary">Uvezi odabrane</button></p>
@@ -104,5 +104,9 @@
     <div><label>Izvor <span class="hint">poveznica</span></label><input type="url" name="source"></div>
     <div><button>Dodaj činjenicu</button></div>
   </form>
+</div>
+<div class="card savebar">
+  <p class="row" style="margin:0"><button form="brief" name="action" value="save" data-all>Spremi sve</button><button form="brief" class="primary" name="action" value="approve" data-all>Spremi sve i odobri</button></p>
+  <p class="hint" style="margin:8px 0 0">Sprema podatke o brendu i sve odabrane datoteke koje još nisu dodane.</p>
 </div>
 {% endblock %}
