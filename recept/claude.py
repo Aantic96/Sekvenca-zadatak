@@ -127,8 +127,12 @@ def _once(command, content, config, run) -> tuple[dict, str]:
 
 
 def ask(prompt: str, images: list[Path], schema: type[T], *, step: str, project=None,
-        config: Config | None = None, run=subprocess.run) -> T:
-    """Ask Claude once, retry once on invalid output, and log the call to the project."""
+        config: Config | None = None, run=subprocess.run, check=None) -> T:
+    """Ask Claude once, retry once on invalid output, and log the call to the project.
+
+    `check(value)` may raise ValueError for answers that match the schema but break a rule
+    (an unknown fact ID, for example); that counts as invalid output and is retried once.
+    """
     config = config or Config()
     started, clock = datetime.now(), time.monotonic()
     tokens, outcome = (0, 0), "other"
@@ -147,6 +151,8 @@ def ask(prompt: str, images: list[Path], schema: type[T], *, step: str, project=
                 if event.get("structured_output") is None:
                     raise ValueError("odgovor nema strukturirani dio")
                 value = schema.model_validate(event["structured_output"])
+                if check is not None:
+                    check(value)
                 outcome = "ok"
                 return value
             except (ValidationError, ValueError) as error:

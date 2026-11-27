@@ -1,0 +1,6 @@
+{% macro run(slug, step, label, again=False, disabled=False) %}
+<form method="post" action="/p/{{ slug }}/run/{{ step }}" style="display:inline"{% if again %} data-confirm="Ponovno pokretanje stvara novu AI verziju. Tvoja trenutna verzija ostaje spremljena među verzijama. Nastaviti?"{% endif %}>
+  <button class="go" {{ "disabled" if disabled }}>{{ label }}</button>
+</form>
+{% endmacro %}
+{% macro badge(value, text=None) %}<span class="badge {{ value }}">{{ text or value }}</span>{% endmacro %}

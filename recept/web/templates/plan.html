@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% from "_macros.html" import run %}
+{% set active = "plan" %}
+{% block content %}
+<h1>3. Plan triju objava</h1>
+<p class="lead">Za svaku objavu cilj, format, koncept i obrazloženje. Tvoje ideje iz briefa razrađuju se prve.</p>
+{% if locked %}<p class="flash err">{{ locked }}</p>{% endif %}
+<p>{{ run(slug, "plan", "Ponovno planiraj" if plan else "Napravi plan", again=plan is not none, disabled=locked is not none) }}</p>
+{% if plan %}
+<form method="post" action="/p/{{ slug }}/plan">
+  <div class="grid3">
+  {% for p in plan.posts %}
+    <div class="card">
+      <h2 style="margin-top:0">Objava {{ p.id }} <span class="badge">{{ "tvoja ideja" if p.idea_source == "user" else "AI ideja" }}</span></h2>
+      <label>Cilj</label><input type="text" name="p{{ p.id }}_goal" value="{{ p.goal }}">
+      <label>Format</label><select name="p{{ p.id }}_format">{% for f in ("carousel", "reel", "single", "story") %}<option {{ "selected" if f == p.format }}>{{ f }}</option>{% endfor %}</select>
+      <label>Koncept</label><textarea name="p{{ p.id }}_concept">{{ p.concept }}</textarea>
+      <label>Udica</label><input type="text" name="p{{ p.id }}_hook" value="{{ p.hook }}">
+      <label>Zašto odgovara brendu</label><textarea name="p{{ p.id }}_why_fits">{{ p.why_fits }}</textarea>
+      <label>Proizvodi</label><input type="text" name="p{{ p.id }}_products" value="{{ p.products|join(', ') }}">
+      <label>Činjenice <span class="hint">ID-ovi</span></label><input type="text" name="p{{ p.id }}_fact_ids" value="{{ p.fact_ids|join(', ') }}">
+      <p class="hint">{% for f in p.fact_ids %}{% if f in facts %}{{ f }}: {{ facts[f].text }}<br>{% endif %}{% endfor %}</p>
+      <label>Materijali</label><input type="text" name="p{{ p.id }}_media_needed" value="{{ p.media_needed|join(', ') }}">
+    </div>
+  {% endfor %}
+  </div>
+  <p class="row"><button name="action" value="save">Spremi</button><button class="primary" name="action" value="approve">Spremi i odobri</button></p>
+</form>
+{% endif %}
+{% endblock %}

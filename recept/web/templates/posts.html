@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% from "_macros.html" import run %}
+{% set active = "izrada" %}
+{% macro slide_fields(prefix, s, images) %}
+<div class="grid2">
+  <div><label>Raspored</label><select name="{{ prefix }}_layout">{% for l in ("cover", "profile", "product", "photo_text", "meme", "cta") %}<option {{ "selected" if l == s.layout }}>{{ l }}</option>{% endfor %}</select></div>
+  <div><label>Fotografija</label><select name="{{ prefix }}_media_id"><option value="">(bez fotografije)</option>{% for m in images %}<option value="{{ m.id }}" {{ "selected" if m.id == s.media_id }}>{{ m.id }} · {{ m.file.split("/")[-1] }}</option>{% endfor %}</select></div>
+  <div><label>Nadnaslov</label><input type="text" name="{{ prefix }}_kicker" value="{{ s.kicker }}"></div>
+  <div><label>Pozadina</label><select name="{{ prefix }}_background">{% for b in ("bg", "accent", "ink", "photo_edge") %}<option {{ "selected" if b == s.background }}>{{ b }}</option>{% endfor %}</select></div>
+</div>
+<label>Naslov</label><input type="text" name="{{ prefix }}_headline" value="{{ s.headline }}">
+<label>Tekst</label><textarea name="{{ prefix }}_body">{{ s.body }}</textarea>
+<div class="grid2">
+  <div><label>Gumb</label><input type="text" name="{{ prefix }}_cta" value="{{ s.cta }}"></div>
+  <div><label>Činjenice <span class="hint">ID-ovi</span></label><input type="text" name="{{ prefix }}_fact_ids" value="{{ s.fact_ids|join(', ') }}"></div>
+</div>
+<label>Alternativni tekst</label><input type="text" name="{{ prefix }}_alt_text" value="{{ s.alt_text }}">
+{% endmacro %}
+{% block content %}
+<h1>4. Izrada objava</h1>
+<p class="lead">Svaka objava izrađuje se zasebno. Uređivanje teksta, fotografije ili rasporeda ponovno slaže slike bez Claudea.</p>
+{% if locked %}<p class="flash err">{{ locked }}</p>{% endif %}
+<p>{{ run(slug, "posts", "Izradi sve tri", again=true, disabled=locked is not none) }}</p>
+{% for v in views %}
+<div class="card" id="objava-{{ v.n }}">
+  <div class="row" style="justify-content:space-between">
+    <h2 style="margin:0">Objava {{ v.n }}{% if plan %} · {{ plan.posts[v.n - 1].format }} · {{ plan.posts[v.n - 1].goal }}{% endif %} <span class="badge {{ v.status }}">{{ labels[v.status] }}</span></h2>
+    <div class="row">
+      {{ run(slug, v.step, "Ponovno izradi" if v.post else "Izradi", again=v.post is not none, disabled=not v.can_run) }}
+      {% if v.post %}<form method="post" action="/p/{{ slug }}/approve/{{ v.step }}"><button class="primary">Odobri</button></form>{% endif %}
+    </div>
+  </div>
+  {% if v.post %}
+  <div class="renders" style="margin-top:12px">
+    {% for name, mtime in v.files %}
+      {% if name.endswith(".mp4") %}<video src="/p/{{ slug }}/file/{{ v.step.replace('post-', '4-posts/post-') }}/render/{{ name }}?v={{ mtime }}" controls playsinline></video>
+      {% elif name != "cover.png" %}<img src="/p/{{ slug }}/file/4-posts/{{ v.step }}/render/{{ name }}?v={{ mtime }}" alt="{{ name }}">{% endif %}
+    {% endfor %}
+  </div>
+  <form method="post" action="/p/{{ slug }}/izrada/{{ v.n }}">
+    {% for s in v.post.slides %}<div class="slide"><h3>Slajd {{ loop.index }}</h3>{{ slide_fields("s" ~ loop.index0, s, images) }}</div>{% endfor %}
+    {% if v.post.reel %}
+    <div class="slide"><h3>Reel</h3>
+      <label>Video</label><select name="clip_media_id">{% for m in videos %}<option value="{{ m.id }}" {{ "selected" if m.id == v.post.reel.clip_media_id }}>{{ m.id }} · {{ m.file.split("/")[-1] }}</option>{% endfor %}</select>
+      {% for o in v.post.reel.overlays %}
+      <div class="grid2" style="grid-template-columns:3fr 1fr 1fr 1fr"><div><label>Tekst {{ loop.index }}</label><input type="text" name="o{{ loop.index0 }}_text" value="{{ o.text }}"></div>
+        <div><label>Od (s)</label><input type="number" step="0.1" name="o{{ loop.index0 }}_start" value="{{ o.start }}"></div>
+        <div><label>Do (s)</label><input type="number" step="0.1" name="o{{ loop.index0 }}_end" value="{{ o.end }}"></div>
+        <div><label>Položaj</label><select name="o{{ loop.index0 }}_position">{% for p in ("top", "middle", "bottom") %}<option {{ "selected" if p == o.position }}>{{ p }}</option>{% endfor %}</select></div></div>
+      {% endfor %}
+      <label>Trajanje završnog kadra (s)</label><input type="number" step="0.5" name="end_seconds" value="{{ v.post.reel.end_seconds }}" style="max-width:120px">
+      <h3>Završni kadar</h3>{{ slide_fields("end", v.post.reel.end_slide, images) }}
+    </div>
+    {% endif %}
+    <div class="slide">
+      <label>Opis (caption)</label><textarea name="caption" style="min-height:140px">{{ v.post.caption }}</textarea>
+      <div class="grid2">
+        <div><label>Hashtagovi</label><input type="text" name="hashtags" value="{{ v.post.hashtags|join(' ') }}"></div>
+        <div><label>Činjenice cijele objave</label><input type="text" name="fact_ids" value="{{ v.post.fact_ids|join(', ') }}"></div>
+      </div>
+      <p class="hint">Cilj: {{ v.post.goal }}<br>Obrazloženje: {{ v.post.reason }}</p>
+    </div>
+    <p><button class="primary">Spremi i ponovno složi</button></p>
+  </form>
+  {% if v.ai %}
+  <details><summary>Usporedi s AI verzijom</summary>
+    <div class="ai">
+      {% for s in v.ai.slides %}<p><strong>Slajd {{ loop.index }}:</strong> {{ s.kicker }} · {{ s.headline }} · {{ s.body }} · {{ s.cta }}</p>{% endfor %}
+      {% if v.ai.reel %}{% for o in v.ai.reel.overlays %}<p><strong>Tekst {{ loop.index }}:</strong> {{ o.text }}</p>{% endfor %}{% endif %}
+      <p><strong>Opis:</strong> {{ v.ai.caption }}</p>
+    </div>
+  </details>
+  {% endif %}
+  {% endif %}
+</div>
+{% endfor %}
+{% endblock %}

@@ -94,6 +94,11 @@ def test_overlay_is_transparent_with_text_in_safe_area(renderer, theme, tmp_path
         assert result.text_box[0] >= 285 and result.text_box[1] <= 1635 and not result.overflow
 
 
+def test_overlay_text_is_large_and_may_use_brand_ink(renderer, theme, tmp_path):
+    result = renderer.overlay("Tekst", "middle", theme, tmp_path / "ov.png")
+    assert result.contrast_large >= 3
+
+
 def test_photo_edge_background_uses_the_photo_border(theme, files):
     html = build_html(slide("product", media_id="pack", background="photo_edge"), theme, files, FEED)
     assert "#FAD25A" in html

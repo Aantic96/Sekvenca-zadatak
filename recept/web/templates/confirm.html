@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+  {% if problem %}
+  <h1>Korak nije pokrenut</h1>
+  <p>{{ problem }}</p>
+  {% else %}
+  <h1>Potvrdi naplatu</h1>
+  <p>Postavljen je <code>ANTHROPIC_API_KEY</code>. Claude Code će ovaj korak naplatiti tom API ključu, a ne tvom Claude planu.</p>
+  <p class="lead">Ako želiš koristiti plan, ukloni varijablu i ponovno pokreni aplikaciju.</p>
+  <form method="post" action="/p/{{ slug }}/run/{{ step }}"><input type="hidden" name="confirm_key" value="1"><button class="primary">Pokreni s API ključem</button></form>
+  {% endif %}
+  <p><a href="javascript:history.back()">Natrag</a></p>
+</div>
+{% endblock %}

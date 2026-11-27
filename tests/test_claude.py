@@ -160,3 +160,22 @@ def test_data_block_cannot_be_closed_from_inside():
 
 def test_data_block_label_cannot_break_the_tag():
     assert data_block('x" a="b', "t").startswith('<podaci naziv="x&quot; a=&quot;b">')
+
+
+def test_rule_check_failure_is_retried_with_the_reason():
+    def check(plan):
+        if plan.posts[0].hook == "Udica":
+            raise ValueError("F99 ne postoji")
+
+    fake = FakeRun(PLAN, make_plan(p1={"hook": "Bolja udica"}).model_dump(mode="json"))
+    assert ask("x", [], Plan, step="plan", run=fake, check=check).posts[0].hook == "Bolja udica"
+    assert "F99 ne postoji" in fake.message["content"][-1]["text"]
+
+
+def test_rule_check_failing_twice_is_invalid_output():
+    def check(plan):
+        raise ValueError("uvijek krivo")
+
+    with pytest.raises(ClaudeError) as error:
+        ask("x", [], Plan, step="plan", run=FakeRun(PLAN), check=check)
+    assert error.value.kind == "invalid_output" and "uvijek krivo" in error.value.message

@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Od Instagram brenda do tri gotove objave</h1>
+<p class="lead">Brief, analiza, plan, izrada i provjera. Svaki korak se sprema i odobrava prije sljedećeg.</p>
+<div class="card">
+  <h2 style="margin-top:0">Projekti</h2>
+  {% if projects %}
+  <table>
+    <tr><th>Projekt</th>{% for s in steps %}<th>{{ s }}</th>{% endfor %}</tr>
+    {% for p, st in projects %}
+    <tr><td><a href="/p/{{ p.root.name }}/brief">{{ p.name }}</a></td>
+      {% for s in steps %}<td><span class="badge {{ st[s] }}">{{ labels[st[s]] }}</span></td>{% endfor %}</tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="lead">Još nema projekata.</p>{% endif %}
+</div>
+<div class="card">
+  <h2 style="margin-top:0">Novi projekt</h2>
+  <form method="post" action="/new" class="row"><input type="text" name="name" placeholder="Naziv brenda" required style="max-width:360px"><button class="primary">Započni</button></form>
+</div>
+{% endblock %}

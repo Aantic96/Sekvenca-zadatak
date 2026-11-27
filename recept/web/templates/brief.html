@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% set active = "brief" %}
+{% block content %}
+<h1>1. Brief i ulazi</h1>
+<p class="lead">Upiši podatke o brendu i dodaj materijale. Sve ostaje u mapi projekta na ovom računalu; slike koje Claude treba pregledati šalju se Anthropicu kad pokreneš korak.</p>
+
+<form method="post" action="/p/{{ slug }}/brief" class="card">
+  <div class="grid2">
+    <div><label>Naziv brenda</label><input type="text" name="brand_name" value="{{ brief.brand_name if brief }}"></div>
+    <div><label>Instagram profil</label><input type="url" name="instagram_url" value="{{ brief.instagram_url if brief }}" placeholder="https://www.instagram.com/..."></div>
+    <div><label>Web-stranica ili trgovina</label><input type="url" name="website_url" value="{{ brief.website_url if brief }}"></div>
+    <div><label>Publika</label><input type="text" name="audience" value="{{ brief.audience if brief }}"></div>
+  </div>
+  <label>Zašto ovaj brend</label><textarea name="why_brand">{{ brief.why_brand if brief }}</textarea>
+  <div class="grid2">
+    <div><label>Ciljevi <span class="hint">jedan po retku</span></label><textarea name="goals">{{ brief.goals|join("\n") if brief }}</textarea></div>
+    <div><label>Proizvodi koje promoviramo <span class="hint">jedan po retku</span></label><textarea name="featured_products">{{ brief.featured_products|join("\n") if brief }}</textarea></div>
+  </div>
+  <label>Ideje za objave <span class="hint">neobavezno; prazna mjesta osmislit će AI</span></label>
+  {% for i in (0, 1, 2) %}<input type="text" name="idea_{{ i + 1 }}" value="{{ brief.ideas[i] if brief and brief.ideas|length > i }}" placeholder="{{ ['npr. Karusel: Apikumstvo, odaberi psa kojem ćeš biti kum', 'npr. Reel: vatromet i Apipet Chews Zen', 'npr. Jedna slika: POV meme'][i] }}" style="margin-bottom:6px">{% endfor %}
+  <div class="grid2">
+    <div><label>Uzori i inspiracija</label><textarea name="inspiration">{{ brief.inspiration if brief }}</textarea></div>
+    <div><label>Izrazi koje izbjegavamo <span class="hint">jedan po retku</span></label><textarea name="avoid_phrases">{{ brief.avoid_phrases|join("\n") if brief }}</textarea></div>
+    <div><label>Font za naslove <span class="hint">naziv obitelji, npr. Bakbak One</span></label><input type="text" name="font_head" value="{{ brief.font_head or '' if brief }}"></div>
+    <div><label>Font za tekst</label><input type="text" name="font_body" value="{{ brief.font_body or '' if brief }}"></div>
+  </div>
+  <p class="row" style="margin-top:16px"><button name="action" value="save">Spremi</button><button class="primary" name="action" value="approve">Spremi i odobri</button></p>
+</form>
+
+{% set groups = [("instagram", "Snimke zaslona Instagram objava", "Barem 8: različite objave, karuseli, naslovne slike reelova i nekoliko s opisom i komentarima."), ("logo", "Logo", "PNG ili JPG."), ("product", "Fotografije proizvoda i etiketa", "Označi etiketu ako sliku treba pročitati."), ("reference", "Reference i uzori", ""), ("media", "Ostali materijali", "Npr. fotografija psa ili stock video. Upiši izvor i licencu.")] %}
+{% for kind, title, hint in groups %}
+<div class="card">
+  <h2 style="margin-top:0">{{ title }} <span class="hint">{{ hint }}</span></h2>
+  {% set items = media|selectattr("kind", "equalto", kind)|list %}
+  {% if kind == "instagram" and items|length < 8 %}<p class="flash err">Dodano {{ items|length }} od preporučenih 8 snimki. Analiza će biti manje pouzdana.</p>{% endif %}
+  {% if items %}
+  <div class="grid">
+    {% for m in items %}
+    <div class="thumb">
+      {% if m.file.lower().endswith(video) %}<video src="/p/{{ slug }}/file/{{ m.file }}" muted></video>{% else %}<img src="/p/{{ slug }}/file/{{ m.file }}" loading="lazy" alt="">{% endif %}
+      <strong>{{ m.id }}</strong> {{ m.file.split("/")[-1] }}{% if m.is_label %} · etiketa{% endif %}{% if m.product_handle %} · {{ m.product_handle }}{% endif %}
+      <details><summary>izvor i licenca</summary>
+        <form method="post" action="/p/{{ slug }}/media/{{ m.id }}">
+          <input type="text" name="source_url" value="{{ m.source_url or '' }}" placeholder="Izvor (poveznica)">
+          <input type="text" name="license_note" value="{{ m.license_note or '' }}" placeholder="Licenca / dopuštenje">
+          <button>Spremi</button>
+        </form>
+      </details>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+  <form method="post" action="/p/{{ slug }}/upload" enctype="multipart/form-data" class="row" style="margin-top:12px">
+    <input type="hidden" name="kind" value="{{ kind }}">
+    <input type="file" name="files" multiple required>
+    <input type="text" name="source_url" placeholder="Izvor (poveznica)" style="max-width:240px">
+    <input type="text" name="license_note" placeholder="Licenca / dopuštenje" style="max-width:220px">
+    {% if kind == "product" %}<label class="row" style="font-weight:400;margin:0"><input type="checkbox" name="is_label" value="1"> etiketa</label>{% endif %}
+    <button>Dodaj</button>
+  </form>
+</div>
+{% endfor %}
+
+<div class="card">
+  <h2 style="margin-top:0">Uvoz iz Shopify trgovine</h2>
+  <form method="post" action="/p/{{ slug }}/shop" class="row"><button>Dohvati proizvode s {{ brief.website_url if brief and brief.website_url else "web-stranice" }}</button></form>
+  {% if catalog %}
+  <p class="lead">Katalog od {{ catalog.fetched_at.strftime("%d.%m.%Y. %H:%M") }}{% if catalog.from_cache %} (spremljeno){% endif %}: {{ catalog.products|length }} proizvoda. Uvoz stvara činjenice (naziv, opis, cijena, dostupnost) i preuzima do 6 fotografija po proizvodu.</p>
+  <form method="post" action="/p/{{ slug }}/shop/import">
+    <div style="max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px">
+      {% for p in catalog.products %}<label style="font-weight:400;margin:2px 0"><input type="checkbox" name="handles" value="{{ p.handle }}"> {{ p.title }}</label>{% endfor %}
+    </div>
+    <p><button class="primary">Uvezi odabrane</button></p>
+  </form>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">Fontovi</h2>
+  {% for item, family in fonts %}<span class="badge">{{ family }} · {{ item.file.split("/")[-1] }}</span> {% endfor %}
+  <form method="post" action="/p/{{ slug }}/font" class="row" style="margin-top:10px"><input type="text" name="family" placeholder="Google Font, npr. Montserrat" style="max-width:300px" required><button>Dodaj s Google Fonts</button></form>
+  <form method="post" action="/p/{{ slug }}/upload" enctype="multipart/form-data" class="row" style="margin-top:8px"><input type="hidden" name="kind" value="font"><input type="file" name="files" accept=".ttf,.otf" multiple required><input type="text" name="license_note" placeholder="Licenca fonta" style="max-width:220px"><button>Dodaj datoteku</button></form>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">Činjenice <span class="hint">samo potvrđene smiju se koristiti u objavama</span></h2>
+  {% if facts %}
+  <table>
+    <tr><th>ID</th><th>Činjenica</th><th>Izvor</th><th>Stanje</th></tr>
+    {% for f in facts %}
+    <tr><td>{{ f.id }}</td><td>{{ f.text }}</td><td style="overflow-wrap:anywhere">{{ f.source }}</td>
+      <td>{% if f.usable %}<span class="badge approved">smije se koristiti</span>{% elif f.kind == "assumption" %}<span class="badge assumption">pretpostavka</span>{% else %}
+        <form method="post" action="/p/{{ slug }}/fact/{{ f.id }}/confirm"><button>Potvrdi</button></form>{% endif %}</td></tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+  <form method="post" action="/p/{{ slug }}/fact" class="grid2" style="margin-top:12px">
+    <div><label>Nova činjenica</label><input type="text" name="text" required></div>
+    <div><label>Izvor <span class="hint">poveznica</span></label><input type="url" name="source"></div>
+    <div><button>Dodaj činjenicu</button></div>
+  </form>
+</div>
+{% endblock %}

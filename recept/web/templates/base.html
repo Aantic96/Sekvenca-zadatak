@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="hr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}Recept{% endblock %}</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top"><a href="/" class="brand">Recept</a>{% if project %}<span class="sep">/</span><strong>{{ project.name }}</strong>{% endif %}</header>
+{% if project %}
+<nav class="steps">
+  {% for path, label, step in [("brief", "1. Brief", "brief"), ("analiza", "2. Analiza", "analysis"), ("plan", "3. Plan", "plan"), ("izrada", "4. Izrada", None), ("provjera", "5. Provjera", "check")] %}
+  <a href="/p/{{ slug }}/{{ path }}" class="{{ 'on' if active == path }}">{{ label }}
+    {% if step %}<span class="badge {{ status[step] }}">{{ labels[status[step]] }}</span>
+    {% else %}{% for n in (1, 2, 3) %}<span class="dot {{ status['post-' ~ n] }}" title="Objava {{ n }}: {{ labels[status['post-' ~ n]] }}"></span>{% endfor %}{% endif %}
+  </a>
+  {% endfor %}
+</nav>
+{% endif %}
+<main>
+{% if msg %}<p class="flash ok">{{ msg }}</p>{% endif %}
+{% if err %}<p class="flash err">{{ err }}</p>{% endif %}
+{% if job %}
+  {% if job.running %}<p class="flash run" data-job="/p/{{ slug }}/job">⏳ Izvodi se: {{ job.step }}. Stranica će se osvježiti kad završi.</p>
+  {% elif job.status == "error" %}<p class="flash err">Zadnji korak ({{ job.step }}) nije uspio: {{ job.message }}</p>
+  {% elif job.message %}<p class="flash ok">{{ job.message }}</p>{% endif %}
+{% endif %}
+{% block content %}{% endblock %}
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>

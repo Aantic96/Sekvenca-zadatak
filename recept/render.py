@@ -113,9 +113,9 @@ _env = Environment(loader=FileSystemLoader(LAYOUTS_DIR), autoescape=select_autoe
                    trim_blocks=True, lstrip_blocks=True)
 
 
-def _common(theme: Theme, size: tuple[int, int], panel: str) -> dict:
+def _common(theme: Theme, size: tuple[int, int], panel: str, ink_minimum: float = 4.5) -> dict:
     palette = theme.palette
-    accent, ink = _color(palette.accent, "#E91E63"), text_color(panel, palette)
+    accent, ink = _color(palette.accent, "#E91E63"), text_color(panel, palette, minimum=ink_minimum)
     pill_bg = accent if contrast_ratio(accent, panel) >= 1.5 else _color(palette.ink, "#111111")
     font_css, families = _font_faces(theme.fonts)
     head, body = _safe_family(theme.font_head), _safe_family(theme.font_body)
@@ -204,7 +204,7 @@ class Renderer:
     def overlay(self, text: str, position: Position, theme: Theme, out: Path,
                 size: tuple[int, int] = TALL) -> RenderResult:
         """Text on a transparent canvas, laid over a video."""
-        context = _common(theme, size, _color(theme.palette.accent, "#E91E63"))
+        context = _common(theme, size, _color(theme.palette.accent, "#E91E63"), ink_minimum=3)
         html = _env.get_template("overlay.html").render(text=text, position=position, **context)
         metrics = self._shoot(html, size, out, transparent=True)
         return RenderResult(

@@ -64,7 +64,7 @@ def _get(client: httpx.Client, url: str, sleep, **params) -> httpx.Response:
 
 
 def fetch_catalog(store_url: str, cache_dir: Path, client: httpx.Client | None = None, sleep=time.sleep,
-                  now: datetime | None = None) -> Catalog:
+                  now: datetime | None = None, max_age_hours: float = CACHE_HOURS) -> Catalog:
     root, now = store_root(store_url), now or datetime.now()
     cache = cache_dir / f"{urllib.parse.urlparse(root).hostname}.json"
     cached = json.loads(cache.read_text(encoding="utf-8")) if cache.is_file() else None
@@ -72,7 +72,7 @@ def fetch_catalog(store_url: str, cache_dir: Path, client: httpx.Client | None =
     def from_cache() -> Catalog:
         return Catalog(root, cached["products"], datetime.fromisoformat(cached["fetched_at"]), True)
 
-    if cached and now - datetime.fromisoformat(cached["fetched_at"]) < timedelta(hours=CACHE_HOURS):
+    if cached and now - datetime.fromisoformat(cached["fetched_at"]) < timedelta(hours=max_age_hours):
         return from_cache()
     client, products = client or _client(), []
     try:
@@ -128,7 +128,7 @@ def _product_facts(product: dict, currency: str) -> list[str]:
 
 
 def import_products(project: Project, catalog: Catalog, handles: list[str], client: httpx.Client | None = None,
-                    sleep=time.sleep, currency: str = "€") -> list[Fact]:
+                    sleep=time.sleep, currency: str = "€", photos: bool = True) -> list[Fact]:
     """Turn chosen products into facts and download their photos. Re-importing updates facts in place."""
     by_handle = {product["handle"]: product for product in catalog.products}
     for handle in handles:
@@ -151,6 +151,8 @@ def import_products(project: Project, catalog: Catalog, handles: list[str], clie
                 facts[index] = fact
             result.append(fact)
         project.save_facts(facts)
+        if not photos:
+            continue
         have = {item.source_url for item in project.media()}
         for number, image in enumerate((product.get("images") or [])[:PHOTOS_PER_PRODUCT], start=1):
             if image["src"] in have:

@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% from "_macros.html" import run %}
+{% set active = "analiza" %}
+{% block content %}
+<h1>2. Analiza brenda</h1>
+<p class="lead">Claude pregleda snimke zaslona, logo, reference, etikete i činjenice. Tvrdnje bez dokaza označene su kao pretpostavke.</p>
+{% if locked %}<p class="flash err">{{ locked }}</p>{% endif %}
+<p class="row">{{ run(slug, "analysis", "Ponovno analiziraj" if analysis else "Analiziraj brend", again=analysis is not none, disabled=locked is not none) }}
+  {% if ai_version %}<span class="hint">AI verzija {{ ai_version }}</span>{% endif %}</p>
+
+{% if analysis %}
+<p>Pouzdanost: <span class="badge {{ 'approved' if analysis.confidence == 'high' else 'draft' if analysis.confidence == 'medium' else 'outdated' }}">{{ analysis.confidence }}</span></p>
+{% for title, claims in [("Ton", analysis.tone), ("Teme", analysis.themes), ("Vizualni stil", analysis.visual_style), ("Ljudi, ljubimci i proizvodi", analysis.people_products)] %}
+<div class="card"><h2 style="margin-top:0">{{ title }}</h2>
+  {% for c in claims %}
+  <p><span class="badge {{ c.kind }}">{{ "provjereno" if c.kind == "verified" else "pretpostavka" }}</span> {{ c.text }}
+    <span class="chips">{% for e in c.evidence %}{% if e in media %}<span title="{{ media[e].file }}">{{ e }}</span>{% elif e.startswith("http") %}<span><a href="{{ e }}" target="_blank" rel="noopener">izvor</a></span>{% else %}<span>{{ e }}</span>{% endif %}{% endfor %}</span></p>
+  {% endfor %}
+</div>
+{% endfor %}
+
+<form method="post" action="/p/{{ slug }}/analiza" class="card">
+  <h2 style="margin-top:0">Boje i pravila <span class="hint">možeš ih ispraviti</span></h2>
+  <div class="grid3">
+    {% for name, label in [("bg", "Pozadina"), ("ink", "Tekst"), ("accent", "Naglasak")] %}
+    <div><label><span class="swatch" style="background:{{ analysis.palette[name] }}"></span> {{ label }}</label><input type="text" name="{{ name }}" value="{{ analysis.palette[name] }}" pattern="#[0-9A-Fa-f]{6}" required></div>
+    {% endfor %}
+  </div>
+  <label>Dodatne boje <span class="hint">odvojene zarezom</span></label><input type="text" name="extra" value="{{ analysis.palette.extra|join(', ') }}">
+  <div class="grid2">
+    <div><label>Radi</label><textarea name="dos">{{ analysis.dos|join("\n") }}</textarea></div>
+    <div><label>Ne radi</label><textarea name="donts">{{ analysis.donts|join("\n") }}</textarea></div>
+  </div>
+  <p class="row" style="margin-top:14px"><button name="action" value="save">Spremi</button><button class="primary" name="action" value="approve">Spremi i odobri</button></p>
+</form>
+
+{% set waiting = facts|rejectattr("usable")|rejectattr("kind", "equalto", "assumption")|list %}
+{% if waiting %}
+<div class="card"><h2 style="margin-top:0">Činjenice pročitane sa slika <span class="hint">potvrdi samo ono što je točno</span></h2>
+  <table>{% for f in waiting %}<tr><td>{{ f.id }}</td><td>{{ f.text }}</td><td>{{ f.source }}</td>
+    <td><form method="post" action="/p/{{ slug }}/fact/{{ f.id }}/confirm"><input type="hidden" name="back" value="analiza"><button>Potvrdi</button></form></td></tr>{% endfor %}</table>
+</div>
+{% endif %}
+{% if analysis.unavailable_sources %}
+<div class="card"><h2 style="margin-top:0">Nedostupni izvori</h2><ul>{% for s in analysis.unavailable_sources %}<li>{{ s }}</li>{% endfor %}</ul></div>
+{% endif %}
+{% endif %}
+{% endblock %}

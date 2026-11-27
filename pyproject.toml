@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Od Instagram brenda do tri gotove objave"
 requires-python = ">=3.13"
 dependencies = [
+    "fastapi>=0.165.0",
     "fonttools>=4.69.1",
     "httpx>=0.29.0",
     "imageio-ffmpeg>=0.8.2",
@@ -11,7 +12,12 @@ dependencies = [
     "pillow>=13.0.0",
     "playwright>=1.65.2",
     "pydantic>=2.11",
+    "python-multipart>=0.0.34",
+    "uvicorn>=0.54.0",
 ]
+
+[project.scripts]
+recept = "recept.__main__:main"
 
 [dependency-groups]
 dev = [

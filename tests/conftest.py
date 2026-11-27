@@ -42,7 +42,7 @@ def make_analysis(**changes) -> Analysis:
 def make_plan_post(n: int, **changes) -> PlanPost:
     data = dict(
         id=n,
-        goal="komentari",
+        goal=f"cilj {n}",
         format="single",
         concept=f"Koncept {n}",
         hook="Udica",
@@ -63,7 +63,7 @@ def make_post(n: int, **changes) -> Post:
     data = dict(
         id=n,
         format="single",
-        goal="komentari",
+        goal=f"cilj {n}",
         reason="Odgovara tonu.",
         slides=[],
         reel=None,
