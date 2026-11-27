@@ -3,7 +3,7 @@
 {% set active = "provjera" %}
 {% block content %}
 <h1>5. Provjera i izvoz</h1>
-<p class="lead">Kod provjerava činjenice, brojke, tvrdnje, kontrast, veličine i izvore. Claude provjerava ton, implicirane tvrdnje, sličnost objava i jezik. Logo, pakiranje i osobe provjeri sam/a.</p>
+<p class="lead">Kod provjerava činjenice, brojke, tvrdnje, kontrast, veličine i izvore. Claude provjerava ton, implicirane tvrdnje, sličnost objava i jezik. Logo, pakiranje i osobe pregledaj ručno.</p>
 {% if locked %}<p class="flash err">{{ locked }}</p>{% endif %}
 <p>{{ run(slug, "check", "Ponovno provjeri" if report else "Pokreni provjeru", again=report is not none, disabled=locked is not none) }}</p>
 {% if report %}

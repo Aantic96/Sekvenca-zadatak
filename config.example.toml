@@ -12,7 +12,7 @@ max_image_px = 1200
 port = 8000
 projects_dir = "projects"
 
-# Počeci riječi koji upućuju na tvrdnje o bolestima. Pogodak zaustavlja izvoz dok ga ne ispraviš ili obrazložiš.
+# Počeci riječi koji upućuju na tvrdnje o bolestima. Pogodak se u provjeri označi kao greška (ne blokira izvoz).
 disease_stems = [
     "liječ", "izliječ", "ozdrav", "sprječav", "spriječ", "terapij",
     "bolest", "anksio", "artrit", "alergij", "upal",

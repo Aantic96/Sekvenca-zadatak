@@ -194,6 +194,16 @@ def test_zip_has_everything(made, renderer):  # noqa: F811
     assert "## Objava 1" in text and "Opis prve objave" in text and "#apipet" in text
 
 
+def test_posts_summary_says_which_file_goes_where(made, renderer):  # noqa: F811
+    text = zipfile.ZipFile(export_zip(finished(made, renderer))).read("objave.md").decode()
+    overview = text.split("## Objava 1")[0]
+    assert "## Kako objaviti" in overview
+    assert "**Objava 1 · karusel, 3 slajda (1080 × 1350 px):** objava-1/01.png do objava-1/03.png, tim redom." in overview
+    assert "**Objava 2 · reel (1080 × 1920 px):** video objava-2/reel.mp4, naslovna slika objava-2/cover.png." in overview
+    assert "**Objava 3 · jedna slika (1080 × 1350 px):** objava-3/01.png." in overview
+    assert "## Objava 1 · karusel" in text and "carousel" not in text
+
+
 def test_zip_has_no_secrets_or_absolute_paths(made, renderer):  # noqa: F811
     path = export_zip(finished(made, renderer))
     archive = zipfile.ZipFile(path)
