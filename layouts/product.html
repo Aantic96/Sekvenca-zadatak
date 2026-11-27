@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="frame" style="padding-top:0">
+  {% if photo %}
+  <div class="ph" style="height:760px;margin:0 -72px;flex:none;padding:40px 72px 24px"><img class="photo contain" src="{{ photo }}" alt=""></div>
+  {% endif %}
+  <div class="text" data-fit style="margin-top:44px">{% include "_text.html" %}</div>
+</div>
+{% endblock %}

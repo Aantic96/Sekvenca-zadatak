@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="frame" style="padding:0">
+  <div class="text" data-fit style="flex:none;max-height:420px;padding:56px 64px 40px">
+    {% if s.kicker %}<div class="kicker" data-t>{{ s.kicker }}</div>{% endif %}
+    <div class="headline head" data-t style="font-size:calc(var(--s,1)*72px)">{{ s.headline }}</div>
+  </div>
+  {% if photo %}<div class="ph" style="flex:1 1 auto;min-height:0"><img class="photo" src="{{ photo }}" alt=""></div>{% endif %}
+  <div class="text" data-fit style="flex:none;max-height:300px;padding:36px 64px 44px;flex-direction:row;align-items:center;justify-content:space-between">
+    {% if s.body %}<div class="body head" data-t style="font-size:calc(var(--s,1)*52px);line-height:1.1">{{ s.body }}</div>{% endif %}
+    {% if logo %}<img class="logo" src="{{ logo }}" alt="" style="height:56px;align-self:center">{% endif %}
+  </div>
+</div>
+{% endblock %}

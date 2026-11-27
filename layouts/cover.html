@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="frame {{ 'big' if not photo }}">
+  {% if logo %}<img class="logo" src="{{ logo }}" alt="">{% endif %}
+  {% if photo %}
+  <div class="ph" style="height:560px;margin-top:40px;border-radius:44px;flex:none"><img class="photo" src="{{ photo }}" alt=""></div>
+  {% endif %}
+  <div class="text" data-fit style="margin-top:{{ 44 if photo else 120 }}px">{% include "_text.html" %}</div>
+</div>
+{% endblock %}

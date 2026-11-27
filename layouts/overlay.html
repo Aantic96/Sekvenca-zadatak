@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block content %}
+<style>html,body{background:transparent}</style>
+<div class="frame center" style="justify-content:{{ {'top': 'flex-start', 'middle': 'center', 'bottom': 'flex-end'}[position] }};padding:96px 72px">
+  <div class="text" data-fit style="flex:0 1 auto;max-height:100%;align-items:center">
+    <div class="headline head" data-t style="background:{{ panel }};color:{{ ink }};border-radius:32px;padding:.32em .5em;font-size:calc(var(--s,1)*72px);text-align:center;max-width:936px">{{ text }}</div>
+  </div>
+</div>
+{% endblock %}

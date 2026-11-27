@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="hr">
+<head>
+<meta charset="utf-8">
+<style>
+{{ font_css }}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:{{ w }}px;height:{{ h }}px;overflow:hidden}
+body{position:relative;background:{{ panel }};color:{{ ink }};font-family:{{ body_stack }};font-weight:{{ body_weight }};
+  font-synthesis:none;-webkit-font-smoothing:antialiased;text-rendering:geometricPrecision}
+.frame{position:absolute;left:0;top:{{ frame_top }}px;width:1080px;height:1350px;display:flex;flex-direction:column;padding:72px}
+.head{font-family:{{ head_stack }};font-weight:{{ head_weight }}}
+.text{flex:1 1 auto;min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:calc(var(--s,1)*22px)}
+.kicker{font-size:calc(var(--s,1)*30px);font-weight:{{ body_bold }};letter-spacing:.08em;text-transform:uppercase;opacity:.85}
+.headline{font-size:calc(var(--s,1)*88px);line-height:1.04;letter-spacing:-.01em;overflow-wrap:break-word}
+.big .headline{font-size:calc(var(--s,1)*112px)}
+.body{font-size:calc(var(--s,1)*36px);line-height:1.34;overflow-wrap:break-word}
+.cta{align-self:flex-start;background:{{ pill_bg }};color:{{ pill_ink }};font-weight:{{ body_bold }};
+  font-size:calc(var(--s,1)*32px);line-height:1.2;padding:.6em 1.15em;border-radius:999px}
+.push{margin-top:auto}
+.ph{display:flex;align-items:center;justify-content:center;overflow:hidden;background:{{ photo_bg|default(panel) }}}
+.ph img.photo{width:100%;height:100%;object-fit:cover;display:block}
+.ph img.photo.contain{object-fit:contain}
+.ph img.photo.framed{flex:none;border-radius:28px}
+.logo{height:64px;width:auto;max-width:340px;object-fit:contain;align-self:flex-start;flex:none}
+.center{align-items:center;text-align:center}
+.center .cta,.center .logo{align-self:center}
+</style>
+</head>
+<body>
+{% block content %}{% endblock %}
+<script>
+window.__measure = async () => {
+  await document.fonts.ready;
+  await Promise.all([...document.images].map(i => i.decode().catch(() => null)));
+  const images = []; let upscale = 0;
+  for (const img of document.querySelectorAll('img.photo')) {
+    const nw = img.naturalWidth, nh = img.naturalHeight; if (!nw) continue;
+    let fit = getComputedStyle(img).objectFit; const r = img.getBoundingClientRect();
+    let s = fit === 'cover' ? Math.max(r.width / nw, r.height / nh) : Math.min(r.width / nw, r.height / nh);
+    if (s > 1.25 + 1e-6) {
+      const k = Math.min(1.25, r.width / nw, r.height / nh);
+      img.classList.add('framed', 'contain'); img.style.width = nw * k + 'px'; img.style.height = nh * k + 'px';
+      fit = 'contain'; s = k;
+    }
+    images.push({nw, nh, fit, scale: s, dw: nw * s, dh: nh * s}); upscale = Math.max(upscale, s);
+  }
+  const over = el => el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1;
+  let overflow = false, scale = 1;
+  for (const box of document.querySelectorAll('[data-fit]')) {
+    let s = 1; box.style.setProperty('--s', s);
+    while (over(box) && s > 0.6 + 1e-9) { s = Math.round((s - 0.04) * 100) / 100; box.style.setProperty('--s', s); }
+    if (over(box)) overflow = true;
+    scale = Math.min(scale, s);
+  }
+  let top = Infinity, bottom = -Infinity;
+  for (const el of document.querySelectorAll('[data-t]')) {
+    if (!el.textContent.trim()) continue;
+    const r = el.getBoundingClientRect(), box = (el.closest('[data-fit]') || el).getBoundingClientRect();
+    top = Math.min(top, Math.max(r.top, box.top)); bottom = Math.max(bottom, Math.min(r.bottom, box.bottom));
+  }
+  return {images, upscale, overflow, scale, textBox: top === Infinity ? null : [top, bottom]};
+};
+</script>
+</body>
+</html>
