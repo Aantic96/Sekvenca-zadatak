@@ -43,7 +43,7 @@ def run_analysis(project: Project, ask=ask_claude, config: Config | None = None)
     require(project, "analysis")
     config = config or Config()
     brief = project.load_current("brief", Brief)
-    media = project.media()
+    media = project.active_media()
     chosen = []
     for kind, limit in LIMITS.items():
         chosen += [item for item in media if item.kind == kind][:limit]

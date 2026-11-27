@@ -70,6 +70,8 @@ def export_zip(project: Project) -> Path:
                 archive.write(path, f"ai-verzije/{step}/{path.name}")
             if (folder / "current.json").is_file():
                 archive.write(folder / "current.json", f"tvoje-verzije/{step}.json")
+            for path in sorted(folder.glob("user-*.json")):
+                archive.write(path, f"tvoje-verzije/{step}/{path.name}")
         for path in sorted(project_module.PROMPTS_DIR.glob("*.md")):
             archive.write(path, f"promptovi/{path.name}")
         for path in sorted((project.root / "inputs").rglob("*")):

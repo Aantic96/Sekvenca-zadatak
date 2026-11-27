@@ -139,3 +139,12 @@ def test_product_photo_margin_is_trimmed(theme, files, tmp_path):
 def test_reported_contrast_is_readable(renderer, theme, files, tmp_path):
     for background in ("bg", "accent", "ink"):
         assert renderer.slide(slide(background=background), theme, files, FEED, tmp_path / "o.png").contrast >= 3
+
+
+
+def test_photo_marked_whole_is_never_cropped(renderer, theme, files, tmp_path):
+    for layout in ("cover", "profile", "photo_text", "meme"):
+        result = renderer.slide(slide(layout, media_id="pack"), theme, files, FEED, tmp_path / "o.png", whole={"pack"})
+        assert all(image["fit"] == "contain" for image in result.images), layout
+    cropped = renderer.slide(slide("cover", media_id="dog"), theme, files, FEED, tmp_path / "o.png", whole={"pack"})
+    assert cropped.images[0]["fit"] == "cover"

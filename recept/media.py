@@ -80,10 +80,12 @@ def add_image(project: Project, kind: MediaKind, filename: str, data: bytes, *, 
         image.load()
     except (UnidentifiedImageError, OSError, SyntaxError, Image.DecompressionBombError):
         raise UploadError(f"Datoteka {filename} nije ispravna slika (JPG, PNG ili WebP).") from None
-    if image.format not in ("JPEG", "PNG", "WEBP"):
+    if image.format not in ("JPEG", "MPO", "PNG", "WEBP"):
         raise UploadError(f"Format {image.format} nije podržan. Koristi JPG, PNG ili WebP.")
+    if image.format == "MPO":  # phone and camera JPEGs with a second image (preview or gain map)
+        image.seek(0)
     upright = ImageOps.exif_transpose(image)
-    as_jpeg = image.format == "JPEG"
+    as_jpeg = image.format in ("JPEG", "MPO")
     stem = Path(filename).stem or "slika"
     path = _folder(project, kind) / safe_filename(stem + (".jpg" if as_jpeg else ".png"), _folder(project, kind))
     if as_jpeg:

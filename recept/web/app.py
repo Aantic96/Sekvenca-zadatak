@@ -25,7 +25,7 @@ from recept.shopify import ShopifyError, fetch_catalog, import_products, store_r
 from recept.steps.analysis import run_analysis
 from recept.steps.check import run_check, set_override
 from recept.steps.plan import run_plan
-from recept.steps.posts import run_all, run_post, save_edit
+from recept.steps.posts import render_post, run_all, run_post, save_edit
 from recept.steps.common import require
 
 HERE = Path(__file__).parent
@@ -65,6 +65,12 @@ def create_app(base_dir: Path, config: Config | None = None, *, ask=ask_claude, 
         origin = request.headers.get("origin")
         if request.method == "POST" and origin and urllib.parse.urlparse(origin).hostname not in allowed_hosts:
             return PlainTextResponse("Nedopušten izvor zahtjeva.", status_code=403)
+        parts = request.url.path.split("/")
+        if request.method == "POST" and len(parts) > 3 and parts[1] == "p" and parts[3] != "run":
+            running = jobs.state(parts[2])
+            if running and running.running:  # a running step reads and writes the same files
+                back = urllib.parse.urlparse(request.headers.get("referer") or "").path or f"/p/{parts[2]}/brief"
+                return _go(back, err=f"Pričekaj da završi korak koji se izvodi ({running.step}).")
         return await call_next(request)
 
     def get(slug: str) -> Project:
@@ -276,6 +282,15 @@ def create_app(base_dir: Path, config: Config | None = None, *, ask=ask_claude, 
             raise HTTPException(404) from None
         return _go(f"/p/{slug}/{back if back in PAGES else 'brief'}", msg=f"{fact_id} je potvrđena.")
 
+    @app.post("/p/{slug}/media/{media_id}/exclude")
+    def media_exclude(slug: str, media_id: str):
+        project = get(slug)
+        media = project.media()
+        if not any(m.id == media_id for m in media):
+            raise HTTPException(404)
+        project.save_media([m.model_copy(update={"excluded": not m.excluded}) if m.id == media_id else m for m in media])
+        return _go(f"/p/{slug}/brief", msg=f"{media_id} je {'isključen' if any(m.id == media_id and not m.excluded for m in media) else 'vraćen'}.")
+
     @app.post("/p/{slug}/media/{media_id}")
     def media_note(slug: str, media_id: str, source_url: str = Form(""), license_note: str = Form("")):
         project = get(slug)
@@ -361,7 +376,7 @@ def create_app(base_dir: Path, config: Config | None = None, *, ask=ask_claude, 
     @app.get("/p/{slug}/izrada", response_class=HTMLResponse)
     def posts_page(request: Request, slug: str):
         project = get(slug)
-        media = project.media()
+        media = project.active_media()
         images = [m for m in media if m.kind != "font" and not m.file.lower().endswith(VIDEO)]
         videos = [m for m in media if m.file.lower().endswith(VIDEO)]
         plan = project.load_current("plan", Plan)
@@ -413,9 +428,11 @@ def create_app(base_dir: Path, config: Config | None = None, *, ask=ask_claude, 
         if step not in STEPS:
             raise HTTPException(404)
         try:
+            if step.startswith("post-") and project.status(step) == "outdated":
+                render_post(project, int(step[-1]))  # approve what will actually be exported
             project.approve(step)
-        except ProjectError as error:
-            return _go(f"/p/{slug}/brief", err=str(error))
+        except (ProjectError, UploadError, OSError) as error:
+            return _go(f"/p/{slug}/brief", err=describe(error))
         target = "izrada" if step.startswith("post") else "provjera"
         return _go(f"/p/{slug}/{target}", msg="Odobreno.")
 
@@ -447,6 +464,8 @@ def create_app(base_dir: Path, config: Config | None = None, *, ask=ask_claude, 
             return _go(f"/p/{slug}/provjera", err="Najprije pokreni provjeru.")
         if not can_export(report):
             return _go(f"/p/{slug}/provjera", err="Ispravi neuspjele provjere ili upiši razlog za svaku.")
+        if project.status("check") == "outdated":
+            return _go(f"/p/{slug}/provjera", err="Nešto se promijenilo nakon provjere. Pokreni provjeru ponovno.")
         project.approve("check")
         return _go(f"/p/{slug}/provjera", msg="Provjera je odobrena.")
 

@@ -20,7 +20,7 @@
 <h1>4. Izrada objava</h1>
 <p class="lead">Svaka objava izrađuje se zasebno. Uređivanje teksta, fotografije ili rasporeda ponovno slaže slike bez Claudea.</p>
 {% if locked %}<p class="flash err">{{ locked }}</p>{% endif %}
-<p>{{ run(slug, "posts", "Izradi sve tri", again=true, disabled=locked is not none) }}</p>
+<p>{{ run(slug, "posts", "Izradi sve koje nedostaju", disabled=locked is not none) }} <span class="hint">Postojeće objave ostaju; svaku možeš ponovno izraditi njezinim gumbom.</span></p>
 {% for v in views %}
 <div class="card" id="objava-{{ v.n }}">
   <div class="row" style="justify-content:space-between">

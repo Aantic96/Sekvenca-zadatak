@@ -23,6 +23,7 @@ T = TypeVar("T", bound=BaseModel)
 Status = Literal["locked", "ready", "draft", "approved", "outdated"]
 
 PROMPTS_DIR = Path(__file__).parent.parent / "prompts"
+LAYOUTS_DIR = Path(__file__).parent.parent / "layouts"
 
 POSTS = ("post-1", "post-2", "post-3")
 STEPS = ("brief", "analysis", "plan", *POSTS, "check")
@@ -39,7 +40,7 @@ UPSTREAM: dict[str, tuple[str, ...]] = {
     "analysis": ("brief",),
     "plan": ("brief", "analysis"),
     **{post: ("brief", "analysis", "plan") for post in POSTS},
-    "check": POSTS,
+    "check": ("brief", "analysis", *POSTS),  # brief and analysis carry fonts and colors
 }
 PROMPTS = {"analysis": "analysis.md", "plan": "plan.md", **{post: "post.md" for post in POSTS}, "check": "check.md"}
 INPUT_FOLDERS = ("instagram", "products", "logo", "references", "media", "fonts")
@@ -148,6 +149,21 @@ class Project:
         path = self.folder(step) / "current.json"
         return _read_json(path) if path.is_file() else None
 
+    def user_versions(self, step: str) -> "list[int]":
+        names = (re.fullmatch(r"user-(\d+)\.json", path.name) for path in self.folder(step).glob("user-*.json"))
+        return sorted(int(match[1]) for match in names if match)
+
+    def load_user(self, step: str, number: int, model: type[T]) -> T:
+        return model.model_validate(_read_json(self.folder(step) / f"user-{number}.json")["data"])
+
+    def _archive_if_edited(self, step: str, previous: dict) -> None:
+        """Keep a user-edited version as user-<n>.json before anything replaces it."""
+        source = self.folder(step) / f"ai-{previous['from_ai']}.json"
+        if previous["from_ai"] is not None and source.is_file() and _read_json(source)["data"] == previous["data"]:
+            return
+        number = max(self.user_versions(step), default=0) + 1
+        _write_json(self.folder(step) / f"user-{number}.json", previous)
+
     def save_current(self, step: str, obj: BaseModel, from_ai: int | None) -> None:
         data, previous = obj.model_dump(mode="json"), self._current(step)
         if from_ai is None:
@@ -157,6 +173,8 @@ class Project:
         unchanged = previous is not None and previous["data"] == data and previous["from_ai"] == from_ai
         if unchanged:
             return
+        if previous is not None and previous["data"] != data:
+            self._archive_if_edited(step, previous)
         _write_json(
             self.folder(step) / "current.json",
             {"from_ai": from_ai, "upstream": upstream, "approved": False, "data": data},
@@ -179,8 +197,12 @@ class Project:
             path = PROMPTS_DIR / PROMPTS[step]
             parts.append(path.read_text(encoding="utf-8").strip() if path.is_file() else "")
         if step == "analysis":
-            used = [item for item in self.media() if item.kind in ANALYSIS_MEDIA or item.is_label]
+            used = [item for item in self.active_media() if item.kind in ANALYSIS_MEDIA or item.is_label]
             parts.append(sorted(item.sha256 for item in used))
+        if step in POSTS:
+            parts.append(sorted(item.sha256 for item in self.active_media() if item.kind in ("logo", "font")))
+            parts.append(sorted((path.name, path.read_text(encoding="utf-8").strip())
+                                for path in LAYOUTS_DIR.glob("*.html")) if LAYOUTS_DIR.is_dir() else [])
         if step == "check":
             parts.append([fact.model_dump(mode="json") for fact in self.facts()])
         text = json.dumps(parts, ensure_ascii=False, sort_keys=True)
@@ -226,6 +248,9 @@ class Project:
     def media(self) -> "list[MediaItem]":
         path = self.root / "inputs" / "manifest.json"
         return [MediaItem.model_validate(item) for item in _read_json(path)] if path.is_file() else []
+
+    def active_media(self) -> "list[MediaItem]":
+        return [item for item in self.media() if not item.excluded]
 
     def save_media(self, media: "list[MediaItem]") -> None:
         _write_json(self.root / "inputs" / "manifest.json", [item.model_dump(mode="json") for item in media])

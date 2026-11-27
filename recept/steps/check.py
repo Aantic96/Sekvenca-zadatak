@@ -11,6 +11,7 @@ from recept.models import Analysis, CheckItem, CheckReport, Post
 from recept.project import Project
 from recept.shopify import ShopifyError, fetch_catalog, import_products
 from recept.steps.common import facts_block, instructions, json_block, require, save_run
+from recept.steps.posts import render_post
 
 
 def refresh_prices(project: Project, client=None, sleep=time.sleep) -> CheckItem | None:
@@ -32,9 +33,16 @@ def refresh_prices(project: Project, client=None, sleep=time.sleep) -> CheckItem
 
 
 def run_check(project: Project, ask=ask_claude, config: Config | None = None, refresh: bool = True,
-              client=None, sleep=time.sleep) -> CheckReport:
+              client=None, sleep=time.sleep, renderer=None) -> CheckReport:
     require(project, "check")
     config = config or Config()
+    from contextlib import nullcontext
+
+    from recept.render import Renderer
+
+    with nullcontext(renderer) if renderer else Renderer() as r:  # check exactly what will be exported
+        for n in (1, 2, 3):
+            render_post(project, n, r)
     items = []
     if refresh:
         warning = refresh_prices(project, client, sleep)

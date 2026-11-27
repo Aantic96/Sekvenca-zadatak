@@ -48,6 +48,7 @@ class MediaItem(Model):
     height: int | None
     is_label: bool = False
     product_handle: str | None = None
+    excluded: bool = False  # hidden from every step; the file and its entry are kept
 
 
 class Brief(Model):

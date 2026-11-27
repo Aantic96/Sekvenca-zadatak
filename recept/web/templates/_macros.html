@@ -1,5 +1,5 @@
 {% macro run(slug, step, label, again=False, disabled=False) %}
-<form method="post" action="/p/{{ slug }}/run/{{ step }}" style="display:inline"{% if again %} data-confirm="Ponovno pokretanje stvara novu AI verziju. Tvoja trenutna verzija ostaje spremljena među verzijama. Nastaviti?"{% endif %}>
+<form method="post" action="/p/{{ slug }}/run/{{ step }}" style="display:inline"{% if again %} data-confirm="Ponovno pokretanje stvara novu AI verziju. Ako si mijenjao/la tekst, tvoja verzija sprema se zasebno i ulazi u izvoz. Nastaviti?"{% endif %}>
   <button class="go" {{ "disabled" if disabled }}>{{ label }}</button>
 </form>
 {% endmacro %}

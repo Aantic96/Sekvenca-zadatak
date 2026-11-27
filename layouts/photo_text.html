@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
-{% if photo %}<div class="ph" style="position:absolute;inset:0"><img class="photo" src="{{ photo }}" alt=""></div>{% endif %}
+{% if photo %}<div class="ph" style="position:absolute;inset:0"><img class="photo {{ photo_fit }}" src="{{ photo }}" alt=""></div>{% endif %}
 <div class="frame">
   {% if logo %}<img class="logo" src="{{ logo }}" alt="" style="background:{{ panel }};padding:14px 22px;border-radius:20px;height:92px">{% endif %}
   <div style="margin-top:auto;background:{{ panel }};border-radius:40px;padding:52px;max-height:740px;display:flex;flex-direction:column;min-height:0">

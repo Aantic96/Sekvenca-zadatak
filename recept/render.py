@@ -131,13 +131,17 @@ def _common(theme: Theme, size: tuple[int, int], panel: str, ink_minimum: float 
     )
 
 
-def build_html(slide: Slide, theme: Theme, media: Mapping[str, Path], size: tuple[int, int]) -> str:
-    return _build(slide, theme, media, size)[0]
+def build_html(slide: Slide, theme: Theme, media: Mapping[str, Path], size: tuple[int, int],
+               whole: frozenset[str] | set[str] = frozenset()) -> str:
+    return _build(slide, theme, media, size, whole)[0]
 
 
-def _build(slide: Slide, theme: Theme, media: Mapping[str, Path], size: tuple[int, int]) -> tuple[str, dict]:
+def _build(slide: Slide, theme: Theme, media: Mapping[str, Path], size: tuple[int, int],
+           whole: frozenset[str] | set[str] = frozenset()) -> tuple[str, dict]:
+    """`whole` lists media (packs, logos, labels) that are shown complete in every layout, never cropped."""
     original = media[slide.media_id] if slide.media_id else None
-    photo_path = trimmed(original) if original and slide.layout == "product" else original
+    keep_whole = original is not None and (slide.layout == "product" or slide.media_id in whole)
+    photo_path = trimmed(original) if keep_whole else original
     palette = theme.palette
     panel = {
         "bg": _color(palette.bg, "#FFFFFF"),
@@ -147,7 +151,8 @@ def _build(slide: Slide, theme: Theme, media: Mapping[str, Path], size: tuple[in
     }[slide.background]
     context = _common(theme, size, panel)
     context.update(s=slide, photo=photo_path.resolve().as_uri() if photo_path else None,
-                   photo_bg=edge_color(original) if original and slide.layout == "product" else panel)
+                   photo_fit="contain" if keep_whole else "",
+                   photo_bg=edge_color(original) if keep_whole else panel)
     html = _env.get_template(f"{slide.layout}.html").render(**context)
     return html, context
 
@@ -186,8 +191,8 @@ class Renderer:
         return metrics
 
     def slide(self, slide: Slide, theme: Theme, media: Mapping[str, Path], size: tuple[int, int],
-              out: Path) -> RenderResult:
-        html, context = _build(slide, theme, media, size)
+              out: Path, whole: frozenset[str] | set[str] = frozenset()) -> RenderResult:
+        html, context = _build(slide, theme, media, size, whole)
         metrics = self._shoot(html, size, out, transparent=False)
         families = context["_families"]
         missing = list(dict.fromkeys(

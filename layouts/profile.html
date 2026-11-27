@@ -2,7 +2,7 @@
 {% block content %}
 <div class="frame" style="padding-top:64px">
   {% if photo %}
-  <div class="ph" style="height:700px;border-radius:44px;flex:none"><img class="photo" src="{{ photo }}" alt=""></div>
+  <div class="ph" style="height:700px;border-radius:44px;flex:none"><img class="photo {{ photo_fit }}" src="{{ photo }}" alt=""></div>
   {% endif %}
   <div class="text" data-fit style="margin-top:40px">{% include "_text.html" %}</div>
 </div>

@@ -188,14 +188,14 @@ def test_post_edit_rerenders(made_project):
     assert made_project.load_current("post-3", Post).hashtags == ["apipet", "psi"]
 
 
-def test_override_and_export(made_project):
+def test_override_and_export(made_project, renderer):  # noqa: F811
     from recept.steps.check import run_check
     from test_checks import OK
 
     slug = made_project.root.name
     for n in (1, 2, 3):
         made_project.approve(f"post-{n}")
-    run_check(made_project, ask=FakeAsk(OK), refresh=False)
+    run_check(made_project, ask=FakeAsk(OK), refresh=False, renderer=renderer)
     client = client_for(made_project.root.parent)
     assert client.post(f"/p/{slug}/provjera/approve").status_code == 303
     response = client.post(f"/p/{slug}/export")
@@ -215,3 +215,54 @@ def made_project(planned, renderer):  # noqa: F811
 
 
 from test_posts import planned, renderer  # noqa: E402,F401  (fixtures)
+
+
+
+def test_changes_are_refused_while_a_step_runs(base, project):
+    approve_brief(project)
+    release = threading.Event()
+
+    def slow(step):
+        release.wait(10)
+        return make_analysis()
+
+    client = client_for(base, ask=FakeAsk(slow))
+    client.post("/p/test/run/analysis")
+    files = [("files", ("objava.png", image_bytes(fmt="PNG"), "image/png"))]
+    response = client.post("/p/test/upload", data={"kind": "instagram"}, files=files)
+    assert response.status_code == 303 and "err=" in response.headers["location"] and project.media() == []
+    release.set()
+    wait_idle(client)
+    assert client.post("/p/test/upload", data={"kind": "instagram"}, files=files).status_code == 303
+    assert len(project.media()) == 1
+
+
+def test_media_can_be_excluded_and_restored(base, project):
+    client = client_for(base)
+    client.post("/p/test/upload", data={"kind": "instagram"}, files=[("files", ("a.png", image_bytes(fmt="PNG"), "image/png"))])
+    client.post("/p/test/media/M01/exclude")
+    assert project.media()[0].excluded and project.active_media() == []
+    client.post("/p/test/media/M01/exclude")
+    assert not project.media()[0].excluded
+
+
+def test_style_change_rerenders_on_approval_and_needs_a_new_check(made_project, renderer):  # noqa: F811
+    from conftest import make_analysis
+    from recept.steps.check import run_check
+    from test_checks import OK
+
+    slug, client = made_project.root.name, client_for(made_project.root.parent)
+    for n in (1, 2, 3):
+        made_project.approve(f"post-{n}")
+    run_check(made_project, ask=FakeAsk(OK), refresh=False, renderer=renderer)
+    made_project.approve("check")
+    before = (made_project.folder("post-1") / "render" / "01.png").read_bytes()
+    dark = make_analysis(palette={"bg": "#112233", "ink": "#FFFFFF", "accent": "#FFCC00", "extra": []})
+    made_project.save_current("analysis", dark, 1)
+    made_project.approve("analysis")
+    for n in (1, 2, 3):
+        assert client.post(f"/p/{slug}/approve/post-{n}").status_code == 303
+    assert (made_project.folder("post-1") / "render" / "01.png").read_bytes() != before
+    assert made_project.status("check") == "outdated"
+    response = client.post(f"/p/{slug}/provjera/approve")
+    assert "err=" in response.headers["location"] and made_project.status("check") == "outdated"

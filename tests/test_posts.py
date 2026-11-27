@@ -168,3 +168,47 @@ def test_video_failure_does_not_stop_others(planned, renderer, monkeypatch):
     monkeypatch.setattr(posts, "build_reel", broken)
     result = run_all(planned, ask=FakeAsk(by_step), renderer=renderer)
     assert isinstance(result[2], UploadError) and isinstance(result[3], Post)
+
+
+
+def test_run_all_skips_posts_that_already_exist(planned, renderer):
+    first = run_post(planned, 1, ask=FakeAsk(by_step), renderer=renderer)
+    spy = FakeAsk(by_step)
+    result = run_all(planned, ask=spy, renderer=renderer)
+    assert spy.steps == ["post-2", "post-3"] and result[1] == first
+
+
+def test_previews_put_planned_and_other_media_before_product_photos(planned, renderer):
+    for k in range(18):
+        add_image(planned, "product", f"p{k}.png", image_bytes(200, 200, fmt="PNG"), product_handle=f"h{k % 3}",
+                  source_url="https://test.example/p")
+    dog = add_image(planned, "media", "late-dog.jpg", image_bytes(300, 300), license_note="Vlastita")
+    spy = FakeAsk(by_step)
+    run_post(planned, 1, ask=spy, renderer=renderer)
+    sent = spy.prompt.split('naziv="pregledi"')[1].split("</podaci>")[0]
+    assert dog.id in sent and "M02" in sent and sent.count(", ") <= 15
+
+
+def test_excluded_media_is_not_offered_or_used(planned, renderer):
+    media = planned.media()
+    media[0] = media[0].model_copy(update={"excluded": True})
+    planned.save_media(media)
+    spy = FakeAsk(by_step)
+    with pytest.raises(ClaudeError, match="M01"):
+        run_post(planned, 1, ask=spy, renderer=renderer)
+    assert "M01" not in spy.prompt.split('naziv="materijali"')[1].split("</podaci>")[0]
+
+
+def test_latest_logo_is_used(planned):
+    from recept.steps.posts import theme_for
+
+    add_image(planned, "logo", "stari.png", image_bytes(fmt="PNG"))
+    new = add_image(planned, "logo", "novi.png", image_bytes(fmt="PNG"))
+    assert theme_for(planned).logo == planned.root / new.file
+
+
+def test_pack_photo_is_rendered_whole_in_any_layout(planned, renderer):
+    pack_in_cover = carousel(slides=[slide("cover", media_id="M02"), slide("cta", media_id=None)])
+    run_post(planned, 1, ask=FakeAsk(pack_in_cover), renderer=renderer)
+    rows = json.loads((planned.folder("post-1") / "render" / "results.json").read_text())["files"]
+    assert rows[0]["images"][0]["fit"] == "contain"

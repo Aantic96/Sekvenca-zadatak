@@ -21,7 +21,7 @@ OK = ClaudeReview(items=[ReviewItem(post_id=None, status="pass", message="U redu
     ("Subota, 7:00.", []), ("Samo 4,99 €", ["4,99"]), ("98% mesa", []), ("99% mesa", ["99"]),
     ("Kumstvo od 19 €", []), ("Slajd 4/8", []), ("1.234,50 €", ["1.234,50"]), ("Bez brojeva.", []),
 ])
-def test_numbers_need_facts(text, bad):
+def test_numbers_need_facts(text, bad):  # noqa: F811
     assert bad_numbers(text, FACTS) == bad
 
 
@@ -99,18 +99,18 @@ def test_wrong_product_name_case_warns(made, renderer):  # noqa: F811
     assert "product_name" in kinds(run_code_checks(made), "warn")
 
 
-def test_check_merges_claude_review_and_saves(made):
+def test_check_merges_claude_review_and_saves(made, renderer):  # noqa: F811
     approve_posts(made)
     review = ClaudeReview(items=[ReviewItem(post_id=2, status="warn", message="Ton je preozbiljan.")])
-    report = run_check(made, ask=FakeAsk(review), refresh=False)
+    report = run_check(made, ask=FakeAsk(review), refresh=False, renderer=renderer)
     assert any(i.source == "claude" and i.post_id == 2 for i in report.items)
     assert made.load_current("check", CheckReport) == report and made.status("check") == "draft"
 
 
-def test_check_needs_approved_posts(made):
+def test_check_needs_approved_posts(made, renderer):  # noqa: F811
     made.save_current("post-1", made.load_current("post-1", Post), 1)
     with pytest.raises(ProjectError):
-        run_check(made, ask=FakeAsk(OK), refresh=False)
+        run_check(made, ask=FakeAsk(OK), refresh=False, renderer=renderer)
 
 
 def approve_posts(project):
@@ -127,9 +127,10 @@ def test_changed_price_is_flagged(made, renderer, tmp_path):  # noqa: F811
     price = next(f for f in imported if f.text.startswith("Cijena"))
     edit(made, 1, renderer, body="Kumstvo od 19 €.", fact_ids=[price.id])
     approve_posts(made)
-    assert "numbers" not in kinds(run_check(made, ask=FakeAsk(OK), refresh=False).items)
+    assert "numbers" not in kinds(run_check(made, ask=FakeAsk(OK), refresh=False, renderer=renderer).items)
     newer = Shop([product(handle="kumstvo", title="Kumstvo", price="21.00")])
-    report = run_check(made, ask=FakeAsk(OK), refresh=True, client=newer.client(), sleep=lambda s: None)
+    report = run_check(made, ask=FakeAsk(OK), refresh=True, client=newer.client(), sleep=lambda s: None,
+                       renderer=renderer)
     assert "numbers" in kinds(report.items)
 
 
@@ -143,14 +144,15 @@ def test_refresh_failure_is_a_warning(made, renderer):  # noqa: F811
     blocked = Shop(status=429)
     made.save_facts([f.model_copy(update={"source_type": "product_import", "product_handle": "kumstvo",
                                           "source": "https://www.apipet.eu/products/kumstvo"}) for f in made.facts()])
-    report = run_check(made, ask=FakeAsk(OK), refresh=True, client=blocked.client(), sleep=lambda s: None)
+    report = run_check(made, ask=FakeAsk(OK), refresh=True, client=blocked.client(), sleep=lambda s: None,
+                       renderer=renderer)
     assert "prices" in kinds(report.items, "warn")
 
 
 def test_failed_check_blocks_export_until_reason(made, renderer):  # noqa: F811
     edit(made, 3, renderer, body="Liječi sve.")
     approve_posts(made)
-    report = run_check(made, ask=FakeAsk(OK), refresh=False)
+    report = run_check(made, ask=FakeAsk(OK), refresh=False, renderer=renderer)
     assert not can_export(report)
     item = next(i for i in report.items if i.status == "fail")
     assert can_export(set_override(made, item.id, "Citat iz priče psa, ne tvrdnja o proizvodu."))
@@ -160,15 +162,15 @@ def test_failed_check_blocks_export_until_reason(made, renderer):  # noqa: F811
 def test_override_survives_a_rerun(made, renderer):  # noqa: F811
     edit(made, 3, renderer, body="Liječi sve.")
     approve_posts(made)
-    item = next(i for i in run_check(made, ask=FakeAsk(OK), refresh=False).items if i.status == "fail")
+    item = next(i for i in run_check(made, ask=FakeAsk(OK), refresh=False, renderer=renderer).items if i.status == "fail")
     set_override(made, item.id, "Razlog.")
-    again = run_check(made, ask=FakeAsk(OK), refresh=False)
+    again = run_check(made, ask=FakeAsk(OK), refresh=False, renderer=renderer)
     assert next(i for i in again.items if i.id == item.id).override_reason == "Razlog."
 
 
-def finished(project):
+def finished(project, renderer):  # noqa: F811
     approve_posts(project)
-    run_check(project, ask=FakeAsk(OK), refresh=False)
+    run_check(project, ask=FakeAsk(OK), refresh=False, renderer=renderer)
     project.approve("check")
     return project
 
@@ -179,8 +181,8 @@ def test_export_needs_approved_check(made):
         export_zip(made)
 
 
-def test_zip_has_everything(made):
-    path = export_zip(finished(made))
+def test_zip_has_everything(made, renderer):  # noqa: F811
+    path = export_zip(finished(made, renderer))
     names = set(zipfile.ZipFile(path).namelist())
     assert {"objava-1/01.png", "objava-1/03.png", "objava-2/reel.mp4", "objava-2/cover.png", "objava-3/01.png",
             "objave.md", "cinjenice.json", "promptovi/post.md", "provjera.json", "brief.json", "analiza.json",
@@ -191,10 +193,30 @@ def test_zip_has_everything(made):
     assert "## Objava 1" in text and "Opis prve objave" in text and "#apipet" in text
 
 
-def test_zip_has_no_secrets_or_absolute_paths(made):
-    path = export_zip(finished(made))
+def test_zip_has_no_secrets_or_absolute_paths(made, renderer):  # noqa: F811
+    path = export_zip(finished(made, renderer))
     archive = zipfile.ZipFile(path)
     for name in archive.namelist():
         if name.endswith((".json", ".md", ".jsonl", ".txt")):
             text = archive.read(name).decode()
             assert str(made.root) not in text and "/Users/" not in text and "sk-ant-" not in text, name
+
+
+
+def test_check_rerenders_posts_before_checking(made, renderer):  # noqa: F811
+    from conftest import make_analysis
+
+    before = (made.folder("post-1") / "render" / "01.png").read_bytes()
+    made.save_current("analysis", make_analysis(palette={"bg": "#112233", "ink": "#FFFFFF", "accent": "#FFCC00",
+                                                         "extra": []}), 1)
+    for step in ("analysis", "plan", "post-1", "post-2", "post-3"):
+        made.approve(step)
+    run_check(made, ask=FakeAsk(OK), refresh=False, renderer=renderer)
+    assert (made.folder("post-1") / "render" / "01.png").read_bytes() != before
+
+
+def test_zip_keeps_the_users_earlier_versions(made, renderer):  # noqa: F811
+    edit(made, 1, renderer, headline="Moj naslov")
+    run_post(made, 1, ask=FakeAsk(by_step), renderer=renderer)
+    names = set(zipfile.ZipFile(export_zip(finished(made, renderer))).namelist())
+    assert "tvoje-verzije/post-1/user-1.json" in names

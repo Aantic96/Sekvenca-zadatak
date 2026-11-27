@@ -102,3 +102,13 @@ def test_photo_without_margin_is_not_trimmed(tmp_path):
     path = tmp_path / "dog.jpg"
     path.write_bytes(image_bytes(800, 600))
     assert trimmed(path, cache_dir=tmp_path / "c") == path
+
+
+
+def test_phone_jpeg_with_second_image_is_accepted(project):
+    first, second = Image.new("RGB", (300, 200), (200, 30, 60)), Image.new("RGB", (150, 100), (0, 0, 0))
+    buffer = io.BytesIO()
+    first.save(buffer, "MPO", save_all=True, append_images=[second])
+    assert Image.open(io.BytesIO(buffer.getvalue())).format == "MPO"
+    item = add_image(project, "media", "IMG_0001.JPG", buffer.getvalue())
+    assert (item.width, item.height) == (300, 200) and item.file.endswith(".jpg")

@@ -36,9 +36,10 @@
   {% if items %}
   <div class="grid">
     {% for m in items %}
-    <div class="thumb">
+    <div class="thumb" style="{{ 'opacity:.45' if m.excluded }}">
       {% if m.file.lower().endswith(video) %}<video src="/p/{{ slug }}/file/{{ m.file }}" muted></video>{% else %}<img src="/p/{{ slug }}/file/{{ m.file }}" loading="lazy" alt="">{% endif %}
-      <strong>{{ m.id }}</strong> {{ m.file.split("/")[-1] }}{% if m.is_label %} · etiketa{% endif %}{% if m.product_handle %} · {{ m.product_handle }}{% endif %}
+      <strong>{{ m.id }}</strong> {{ m.file.split("/")[-1] }}{% if m.is_label %} · etiketa{% endif %}{% if m.product_handle %} · {{ m.product_handle }}{% endif %}{% if m.excluded %} · <em>isključeno</em>{% endif %}
+      <form method="post" action="/p/{{ slug }}/media/{{ m.id }}/exclude" style="margin-top:4px"><button>{{ "Vrati" if m.excluded else "Isključi" }}</button></form>
       <details><summary>izvor i licenca</summary>
         <form method="post" action="/p/{{ slug }}/media/{{ m.id }}">
           <input type="text" name="source_url" value="{{ m.source_url or '' }}" placeholder="Izvor (poveznica)">

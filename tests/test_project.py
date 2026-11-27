@@ -201,3 +201,42 @@ def test_interrupted_write_keeps_the_old_file(project, monkeypatch):
     monkeypatch.undo()
     assert project.load_current("brief", Brief) == make_brief()
     assert not list(project.root.rglob("*.tmp"))
+
+
+# review fixes
+
+def test_rerun_keeps_the_users_edit(project):
+    project.save_current("plan", make_plan(), project.save_ai("plan", make_plan()))
+    edited = make_plan(p1={"hook": "Moja udica"})
+    project.save_current("plan", edited, 1)
+    project.save_current("plan", make_plan(p2={"hook": "AI 2"}), project.save_ai("plan", make_plan(p2={"hook": "AI 2"})))
+    assert project.user_versions("plan") == [1] and project.load_user("plan", 1, Plan) == edited
+
+
+def test_unedited_ai_version_is_not_archived(project):
+    project.save_current("plan", make_plan(), project.save_ai("plan", make_plan()))
+    project.save_current("plan", make_plan(p1={"hook": "x"}), project.save_ai("plan", make_plan(p1={"hook": "x"})))
+    assert project.user_versions("plan") == []
+
+
+def test_excluded_media_is_kept_but_inactive(project):
+    project.save_media([media("M01"), media("M02").model_copy(update={"excluded": True})])
+    assert [m.id for m in project.active_media()] == ["M01"] and len(project.media()) == 2
+
+
+def test_logo_font_or_layout_change_outdates_posts(approved_through_check, tmp_path, monkeypatch):
+    import recept.project as module
+
+    layouts = tmp_path / "layouts"
+    layouts.mkdir()
+    (layouts / "cover.html").write_text("a", encoding="utf-8")
+    monkeypatch.setattr(module, "LAYOUTS_DIR", layouts)
+    p = approved_through_check
+    for n in (1, 2, 3):
+        p.approve(f"post-{n}")
+    (layouts / "cover.html").write_text("b", encoding="utf-8")
+    assert p.status("post-1") == "outdated"
+    for n in (1, 2, 3):
+        p.approve(f"post-{n}")
+    p.save_media([media("M05", kind="logo", sha="c" * 64)])
+    assert p.status("post-2") == "outdated"
