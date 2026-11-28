@@ -56,6 +56,13 @@ def test_non_shopify_site_is_explained(tmp_path):
         fetch_catalog(URL, tmp_path, Shop(html=True).client(), sleep=noop)
 
 
+def test_site_without_a_shopify_catalog_is_explained(tmp_path):
+    # e.g. a Magento shop: /products.json simply does not exist
+    with pytest.raises(ShopifyError, match="ne izgleda kao Shopify trgovina") as error:
+        fetch_catalog(URL, tmp_path, Shop(status=404).client(), sleep=noop)
+    assert "404" not in error.value.message and "ručno" in error.value.message
+
+
 def test_import_creates_price_fact_with_source(project, tmp_path):
     shop = Shop()
     catalog = fetch_catalog(URL, tmp_path, shop.client(), sleep=noop)

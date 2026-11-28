@@ -21,6 +21,7 @@ PAGE_SIZE = 250
 MAX_PAGES = 10
 PHOTOS_PER_PRODUCT = 6
 PHOTO_LICENSE = "Fotografija proizvoda s web trgovine brenda"
+NOT_SHOPIFY = "Ovo ne izgleda kao Shopify trgovina, pa uvoz ovdje ne radi. Dodaj fotografije i činjenice ručno."
 
 
 class ShopifyError(Exception):
@@ -80,12 +81,14 @@ def fetch_catalog(store_url: str, cache_dir: Path, client: httpx.Client | None =
             if page > 1:
                 sleep(1)
             response = _get(client, f"{root}/products.json", sleep, limit=PAGE_SIZE, page=page)
+            if response.status_code == 404 and page == 1:  # no /products.json: another platform, e.g. Magento
+                raise ShopifyError(NOT_SHOPIFY)
             if response.status_code != 200:
                 raise ShopifyError(f"Trgovina je odgovorila s greškom {response.status_code}.")
             try:
                 items = response.json()["products"]
             except (ValueError, KeyError, TypeError):
-                raise ShopifyError("Ovo ne izgleda kao Shopify trgovina. Dodaj fotografije i činjenice ručno.") from None
+                raise ShopifyError(NOT_SHOPIFY) from None
             products.extend(items)
             if len(items) < PAGE_SIZE:
                 break
