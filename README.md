@@ -10,7 +10,7 @@ Primjer je Apipet ([@apipet.eu](https://www.instagram.com/apipet.eu/)). Ništa o
 
 ## Što treba
 
-- **macOS ili Linux.** Na Windowsu aplikacija nije isprobana.
+- **macOS ili Linux.** Na Windowsu aplikacija nije isprobana; ondje je pokreni u [WSL-u](https://learn.microsoft.com/hr-hr/windows/wsl/install) (Ubuntu) i postavi je kao na Linuxu.
 - **[uv](https://docs.astral.sh/uv/getting-started/installation/).** Sam preuzme Python 3.13 ako ga nemaš.
 - **[Claude Code](https://code.claude.com/docs/en/setup), prijavljen Claude računom** s planom Pro ili višim. Za prijavu u terminalu pokreni `claude` pa upiši `/login`.
 - **Internetska veza.**
@@ -25,6 +25,8 @@ uv sync                            # Python i paketi
 uv run playwright install chromium # preglednik koji slaže slike
 uv run pytest                      # neobavezno: testovi koriste lažnog Claudea i ne troše plan
 ```
+
+Na Linuxu i u WSL-u umjesto trećeg retka pokreni `uv run playwright install --with-deps chromium`. Tako se instaliraju i sistemske biblioteke koje Chromium treba, a za to je potreban `sudo`.
 
 ffmpeg dolazi s paketom `imageio-ffmpeg`, pa ga ne treba posebno instalirati.
 
