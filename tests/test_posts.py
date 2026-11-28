@@ -212,3 +212,44 @@ def test_pack_photo_is_rendered_whole_in_any_layout(planned, renderer):
     run_post(planned, 1, ask=FakeAsk(pack_in_cover), renderer=renderer)
     rows = json.loads((planned.folder("post-1") / "render" / "results.json").read_text())["files"]
     assert rows[0]["images"][0]["fit"] == "contain"
+
+
+def test_two_renders_of_one_post_wait_for_each_other(planned, renderer, monkeypatch):
+    """A second save (double click, or the check's re-render) must not delete files the first is still using."""
+    import threading
+    import time
+
+    import recept.steps.posts as posts
+
+    run_post(planned, 2, ask=FakeAsk(by_step), renderer=renderer)
+    real, inside, calls = posts.build_reel, threading.Event(), []
+
+    def slow_build(*args, **kwargs):
+        calls.append(1)
+        if len(calls) > 1:
+            time.sleep(1.5)  # the second render is slow too, so it cannot rebuild the files in time
+            return real(*args, **kwargs)
+        info = real(*args, **kwargs)
+        inside.set()
+        time.sleep(0.8)  # reel.mp4 is written and about to be used for the cover; a second render starts now
+        return info
+
+    monkeypatch.setattr(posts, "build_reel", slow_build)
+    errors = []
+
+    def render():
+        try:
+            render_post(planned, 2)  # each thread its own browser: Playwright objects stay in one thread
+        except Exception as error:  # noqa: BLE001 - the test reports any failure
+            errors.append(error)
+
+    first = threading.Thread(target=render)
+    first.start()
+    assert inside.wait(30)
+    second = threading.Thread(target=render)
+    second.start()
+    first.join(60)
+    second.join(60)
+    assert errors == []
+    folder = planned.folder("post-2") / "render"
+    assert {"reel.mp4", "cover.png", "end.png", "results.json"} <= {p.name for p in folder.iterdir()}

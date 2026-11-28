@@ -62,7 +62,7 @@ Ovaj korak ne poziva Claudea.
 - **Podaci o brendu:**
   - naziv, Instagram profil, web-stranica i publika;
   - zašto baš ovaj brend;
-  - ciljevi i proizvodi koje promoviramo;
+  - ciljevi objava, odnosno što tri objave trebaju postići (npr. više spremanja, interes za kupnju), i proizvodi koje promoviramo;
   - do tri ideje za objave (prazna mjesta osmislit će AI);
   - uzori, izrazi koje izbjegavamo i fontovi.
 - **Materijali,** svaki u svoju skupinu:

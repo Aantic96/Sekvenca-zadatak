@@ -1,6 +1,7 @@
 """Step 4: each post is written by Claude, then rendered locally. Edits re-render without Claude."""
 
 import json
+import threading
 from contextlib import nullcontext
 from dataclasses import asdict
 from pathlib import Path
@@ -94,9 +95,21 @@ def _summary(project: Project, n: int) -> str:
     return data_block("druge objave", "\n".join(lines))
 
 
+_render_locks: dict[Path, threading.Lock] = {}
+_render_locks_guard = threading.Lock()
+
+
 def render_post(project: Project, n: int, renderer: Renderer | None = None) -> list[RenderResult]:
-    post = project.load_current(f"post-{n}", Post)
-    theme, folder = theme_for(project), project.folder(f"post-{n}") / "render"
+    """Renders of one post run one at a time: each starts by deleting the files the other may be writing."""
+    folder = (project.folder(f"post-{n}") / "render").resolve()
+    with _render_locks_guard:
+        lock = _render_locks.setdefault(folder, threading.Lock())
+    with lock:
+        return _render_post(project, n, folder, renderer)
+
+
+def _render_post(project: Project, n: int, folder: Path, renderer: Renderer | None) -> list[RenderResult]:
+    post, theme = project.load_current(f"post-{n}", Post), theme_for(project)
     folder.mkdir(parents=True, exist_ok=True)
     for old in folder.iterdir():
         old.unlink()  # renders are rebuilt from current.json, never edited by hand

@@ -30,8 +30,16 @@ const resend = (form, submitter) => {
   }
   HTMLFormElement.prototype.submit.call(form);  // no second submit event, so no second confirm
 };
+// One submission at a time: a second click while the page is still saving (a reel takes seconds)
+// would do the same work twice. A download keeps the page open, so the guard also lifts after a while.
+let sending = null;
+const done = () => { clearTimeout(sending); sending = null; document.body.classList.remove("busy"); };
+window.addEventListener("pageshow", done);
 document.querySelectorAll("form").forEach((form) => form.addEventListener("submit", async (event) => {
   if (event.defaultPrevented) return;  // cancelled in a confirm dialog
+  if (sending) { event.preventDefault(); return; }
+  sending = setTimeout(done, 20000);
+  document.body.classList.add("busy");
   const pending = kept.filter((other) => other !== form && other.dataset.dirty);
   const uploads = event.submitter && "all" in event.submitter.dataset
     ? [...document.querySelectorAll("form[data-upload]")].filter((f) => [...f.querySelectorAll("input[type=file]")].some((i) => i.files.length))
@@ -40,7 +48,7 @@ document.querySelectorAll("form").forEach((form) => form.addEventListener("submi
   event.preventDefault();
   try {
     for (const other of [...pending, ...uploads]) { await send(other); delete other.dataset.dirty; }
-  } catch (error) { alert(error.message); return; }
+  } catch (error) { done(); alert(error.message); return; }
   resend(form, event.submitter);
 }));
 

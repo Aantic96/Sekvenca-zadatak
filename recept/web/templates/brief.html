@@ -13,7 +13,7 @@
   </div>
   <label>Zašto ovaj brend</label><textarea name="why_brand">{{ brief.why_brand if brief }}</textarea>
   <div class="grid2">
-    <div><label>Ciljevi <span class="hint">jedan po retku</span></label><textarea name="goals">{{ brief.goals|join("\n") if brief }}</textarea></div>
+    <div><label>Ciljevi objava <span class="hint">što ove tri objave trebaju postići; jedan cilj po retku</span></label><textarea name="goals" placeholder="npr.&#10;više spremanja i dijeljenja&#10;upoznati pratitelje s programom kumstva&#10;interes za kupnju novog proizvoda">{{ brief.goals|join("\n") if brief }}</textarea></div>
     <div><label>Proizvodi koje promoviramo <span class="hint">jedan po retku</span></label><textarea name="featured_products">{{ brief.featured_products|join("\n") if brief }}</textarea></div>
   </div>
   <label>Ideje za objave <span class="hint">neobavezno; prazna mjesta osmislit će AI</span></label>

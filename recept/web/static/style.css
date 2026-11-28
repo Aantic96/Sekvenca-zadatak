@@ -46,3 +46,7 @@ details{margin:10px 0}summary{cursor:pointer;color:var(--muted)}
 .mini{width:96px;height:96px;object-fit:contain;background:#eef0f3;border-radius:6px;display:block;margin-bottom:4px}
 .addimage{margin:12px 0;padding:10px;border:1px dashed var(--line);border-radius:10px}
 .savebar{position:sticky;bottom:12px;box-shadow:0 4px 18px rgba(0,0,0,.08)}
+
+/* while a form is being sent */
+body.busy, body.busy button { cursor: progress; }
+body.busy button { opacity: .6; }
