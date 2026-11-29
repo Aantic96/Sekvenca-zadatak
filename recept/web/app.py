@@ -18,7 +18,7 @@ from recept.config import Config
 from recept.export import export_zip
 from recept.facts import add_user_fact, confirm_fact
 from recept.jobs import Jobs, describe
-from recept.media import UploadError, add_font, add_image, add_video, fetch_google_font, font_family
+from recept.media import UploadError, add_font, add_image, add_video, fetch_google_font, font_family, thumbnail
 from recept.models import Analysis, Brief, CheckReport, Overlay, Palette, Plan, PlanPost, Post, Reel, Slide
 from recept.project import STEPS, Project, ProjectError, slugify
 from recept.render import unknown_fonts
@@ -124,6 +124,16 @@ def create_app(base_dir: Path, config: Config | None = None, *, ask=ask_claude, 
         if not target.is_relative_to(project.root.resolve()) or not target.is_file():
             raise HTTPException(404)
         return FileResponse(target, media_type=mimetypes.guess_type(target.name)[0] or "application/octet-stream")
+
+    @app.get("/p/{slug}/thumb/{media_id}")
+    def thumb(slug: str, media_id: str):
+        """A small copy of an uploaded picture, to see it rather than know it by name."""
+        project = get(slug)
+        item = next((m for m in project.media() if m.id == media_id and not m.file.lower().endswith(VIDEO)), None)
+        if item is None or not (project.root / item.file).is_file():
+            raise HTTPException(404)
+        return FileResponse(thumbnail(project.root / item.file, project.root / ".cache" / "thumbs", item.sha256),
+                            media_type="image/jpeg")
 
     @app.get("/p/{slug}/job")
     def job(slug: str):
@@ -443,6 +453,8 @@ def create_app(base_dir: Path, config: Config | None = None, *, ask=ask_claude, 
                             end_slide=slide_from("end", old.reel.end_slide),
                             end_seconds=float(form.get("end_seconds", old.reel.end_seconds)))
             post = old.model_copy(update={"slides": slides, "reel": reel, "caption": form.get("caption", ""),
+                                          "goal": str(form.get("goal", old.goal)).strip() or old.goal,
+                                          "reason": str(form.get("reason", old.reason)).strip() or old.reason,
                                           "hashtags": _csv(form.get("hashtags", "").replace(" ", ",")),
                                           "fact_ids": _csv(form.get("fact_ids", ""))})
             await run_in_threadpool(save_edit, project, n, post)  # Playwright cannot run on the event loop
@@ -499,8 +511,9 @@ def create_app(base_dir: Path, config: Config | None = None, *, ask=ask_claude, 
         exports = sorted((project.root / "export").glob("*.zip")) if (project.root / "export").is_dir() else []
         locked = None if project.can_run("check") or report else "Najprije odobri sve tri objave."
         items = sorted(report.items, key=lambda item: CHECK_ORDER.get(item.status, 2)) if report else []
+        outdated = report is not None and project.status("check") == "outdated"
         return page(request, "check.html", project, report=report, items=items,
-                    exports=[p.name for p in exports], locked=locked)
+                    exports=[p.name for p in exports], locked=locked, outdated=outdated)
 
     @app.post("/p/{slug}/provjera/override")
     def override(slug: str, item_id: str = Form(...), reason: str = Form("")):
@@ -517,9 +530,7 @@ def create_app(base_dir: Path, config: Config | None = None, *, ask=ask_claude, 
         report = project.load_current("check", CheckReport)
         if report is None:
             return _go(f"/p/{slug}/provjera", err="Najprije pokreni provjeru.")
-        if project.status("check") == "outdated":
-            return _go(f"/p/{slug}/provjera", err="Nešto se promijenilo nakon provjere. Pokreni provjeru ponovno.")
-        project.approve("check")
+        project.approve("check")  # an outdated report is approved as it is: re-checking is the user's choice
         try:
             path = export_zip(project)
         except ProjectError as error:

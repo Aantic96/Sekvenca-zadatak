@@ -60,3 +60,20 @@ document.querySelectorAll("[data-filter]").forEach((box) => box.addEventListener
     label.style.display = plain(label.textContent).includes(query) ? "" : "none";
   });
 }));
+
+// Slide photos are shown, not only named: the chosen one as a preview, and any one can be picked by its picture.
+document.querySelectorAll("[data-picker]").forEach((box) => {
+  const select = box.querySelector("select"), preview = box.querySelector("img.preview");
+  const thumbs = [...box.querySelectorAll("[data-pick]")];
+  const show = () => {
+    preview.hidden = !select.value;
+    if (select.value) preview.src = box.dataset.picker + select.value;
+    thumbs.forEach((thumb) => thumb.classList.toggle("on", thumb.dataset.pick === select.value));
+  };
+  select.addEventListener("change", show);
+  thumbs.forEach((thumb) => thumb.addEventListener("click", () => {
+    select.value = thumb.dataset.pick;
+    show();
+    select.dispatchEvent(new Event("input", { bubbles: true }));  // marks the post as changed, so it is kept
+  }));
+});

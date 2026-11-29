@@ -135,6 +135,26 @@ def prepare_for_claude(path: Path, max_px: int = 1200, cache_dir: Path | None = 
         return target
 
 
+def thumbnail(path: Path, cache_dir: Path, key: str, size: int = 240) -> Path:
+    """A small JPEG for previews and pickers, so a page of choices does not load every full photo."""
+    target = cache_dir / f"{key[:20]}-{size}.jpg"
+    if not target.exists():
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        with Image.open(path) as image:
+            copy = ImageOps.exif_transpose(image)
+            copy.thumbnail((size, size), Image.LANCZOS)
+            if copy.mode in ("RGBA", "LA", "P"):
+                copy = copy.convert("RGBA")
+                flat = Image.new("RGB", copy.size, "white")
+                flat.paste(copy, mask=copy.getchannel("A"))
+                copy = flat
+            handle, temporary = tempfile.mkstemp(dir=cache_dir, suffix=".jpg")
+            with open(handle, "wb") as file:  # several slides may ask for the same picture at once
+                copy.convert("RGB").save(file, "JPEG", quality=82)
+            Path(temporary).replace(target)
+    return target
+
+
 def trimmed(path: Path, cache_dir: Path | None = None, threshold: int = 24, margin: float = 0.06) -> Path:
     """A copy without a plain background margin, so a small pack in a big photo shows larger.
 

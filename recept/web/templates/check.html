@@ -6,6 +6,7 @@
 <p class="lead">Kod provjerava činjenice, brojke, tvrdnje, kontrast, veličine i izvore. Claude provjerava ton, implicirane tvrdnje, sličnost objava i jezik. Logo, pakiranje i osobe pregledaj ručno.</p>
 {% if locked %}<p class="flash err">{{ locked }}</p>{% endif %}
 <p>{{ run(slug, "check", "Ponovno provjeri" if report else "Pokreni provjeru", again=report is not none, disabled=locked is not none) }}</p>
+{% if outdated %}<p class="flash run">Objave su se promijenile nakon provjere, pa se nalazi odnose na prethodnu verziju. Ponovna provjera nije obavezna (jedan poziv Claudeu): možeš odmah odobriti i izvesti.</p>{% endif %}
 {% if report %}
 <div class="card">
   <table>

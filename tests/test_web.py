@@ -188,6 +188,25 @@ def test_post_edit_rerenders(made_project):
     assert made_project.load_current("post-3", Post).hashtags == ["apipet", "psi"]
 
 
+def test_post_goal_and_reasoning_can_be_edited(made_project):
+    """They go into objave.md, so a reasoning that a later edit made untrue must be fixable."""
+    client = client_for(made_project.root.parent)
+    post = made_project.load_current("post-3", Post)
+    form = {"caption": post.caption, "hashtags": "", "fact_ids": "", "goal": "Komentari i označavanja.",
+            "reason": "Fotografija psa na krevetu dodana je ručno."}
+    for field in ("layout", "kicker", "headline", "body", "cta", "media_id", "background", "alt_text"):
+        form[f"s0_{field}"] = getattr(post.slides[0], field) or ""
+    form["s0_fact_ids"] = ""
+    page = client.get(f"/p/{made_project.root.name}/izrada").text
+    assert 'name="goal"' in page and 'name="reason"' in page
+    client.post(f"/p/{made_project.root.name}/izrada/3", data=form)
+    saved = made_project.load_current("post-3", Post)
+    assert (saved.goal, saved.reason) == ("Komentari i označavanja.", "Fotografija psa na krevetu dodana je ručno.")
+    del form["goal"], form["reason"]  # an older form without the fields keeps them
+    client.post(f"/p/{made_project.root.name}/izrada/3", data=form)
+    assert made_project.load_current("post-3", Post).reason == "Fotografija psa na krevetu dodana je ručno."
+
+
 def test_override_and_export(made_project, renderer):  # noqa: F811
     from recept.steps.check import run_check
     from test_checks import OK
@@ -246,7 +265,7 @@ def test_media_can_be_excluded_and_restored(base, project):
     assert not project.media()[0].excluded
 
 
-def test_style_change_rerenders_on_approval_and_needs_a_new_check(made_project, renderer):  # noqa: F811
+def test_style_change_rerenders_on_approval_and_marks_the_check_outdated(made_project, renderer):  # noqa: F811
     from conftest import make_analysis
     from recept.steps.check import run_check
     from test_checks import OK
@@ -264,8 +283,43 @@ def test_style_change_rerenders_on_approval_and_needs_a_new_check(made_project, 
         assert client.post(f"/p/{slug}/approve/post-{n}").status_code == 303
     assert (made_project.folder("post-1") / "render" / "01.png").read_bytes() != before
     assert made_project.status("check") == "outdated"
+    assert "promijenile nakon provjere" in client.get(f"/p/{slug}/provjera").text
+
+
+def test_post_edited_after_the_check_can_be_exported_without_a_new_check(made_project, renderer):  # noqa: F811
+    """Re-checking is the user's choice: e.g. a dog's photo swapped after the check."""
+    from recept.steps.check import run_check
+    from recept.steps.posts import save_edit
+    from test_checks import OK
+
+    slug, client = made_project.root.name, client_for(made_project.root.parent)
+    for n in (1, 2, 3):
+        made_project.approve(f"post-{n}")
+    run_check(made_project, ask=FakeAsk(OK), refresh=False, renderer=renderer)
+    post = made_project.load_current("post-1", Post)
+    swapped = [post.slides[0].model_copy(update={"media_id": "M02"}), *post.slides[1:]]
+    save_edit(made_project, 1, post.model_copy(update={"slides": swapped}), renderer=renderer)
+    assert client.post(f"/p/{slug}/approve/post-1").status_code == 303
+    assert made_project.status("check") == "outdated"
+    assert "promijenile nakon provjere" in client.get(f"/p/{slug}/provjera").text
     response = client.post(f"/p/{slug}/provjera/approve")
-    assert "err=" in response.headers["location"] and made_project.status("check") == "outdated"
+    assert "/file/export/" in response.headers["location"] and made_project.status("check") == "approved"
+
+
+def test_slide_photo_is_shown_and_can_be_picked_by_its_picture(made_project):
+    import io
+
+    from PIL import Image
+
+    slug, client = made_project.root.name, client_for(made_project.root.parent)
+    chosen = made_project.load_current("post-1", Post).slides[0].media_id
+    page = client.get(f"/p/{slug}/izrada").text
+    assert f'class="preview" src="/p/{slug}/thumb/{chosen}"' in page
+    assert f'data-pick="{chosen}"' in page
+    thumb = client.get(f"/p/{slug}/thumb/{chosen}")
+    assert thumb.status_code == 200 and thumb.headers["content-type"] == "image/jpeg"
+    assert max(Image.open(io.BytesIO(thumb.content)).size) <= 240
+    assert client.get(f"/p/{slug}/thumb/M99").status_code == 404
 
 
 def test_failures_are_listed_first(base, project):

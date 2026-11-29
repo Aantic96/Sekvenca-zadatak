@@ -1,10 +1,13 @@
 {% extends "base.html" %}
 {% from "_macros.html" import run %}
 {% set active = "izrada" %}
-{% macro slide_fields(prefix, s, images) %}
+{% macro slide_fields(prefix, s, images, slug) %}
 <div class="grid2">
   <div><label>Raspored</label><select name="{{ prefix }}_layout">{% for l in ("cover", "profile", "product", "photo_text", "meme", "cta") %}<option {{ "selected" if l == s.layout }}>{{ l }}</option>{% endfor %}</select></div>
-  <div><label>Fotografija</label><select name="{{ prefix }}_media_id"><option value="">(bez fotografije)</option>{% for m in images %}<option value="{{ m.id }}" {{ "selected" if m.id == s.media_id }}>{{ m.id }} · {{ m.file.split("/")[-1] }}</option>{% endfor %}</select></div>
+  <div data-picker="/p/{{ slug }}/thumb/"><label>Fotografija</label><select name="{{ prefix }}_media_id"><option value="">(bez fotografije)</option>{% for m in images %}<option value="{{ m.id }}" {{ "selected" if m.id == s.media_id }}>{{ m.id }} · {{ m.file.split("/")[-1] }}</option>{% endfor %}</select>
+    <img class="preview" src="{{ '/p/' ~ slug ~ '/thumb/' ~ s.media_id if s.media_id }}" alt="Odabrana fotografija"{{ " hidden" if not s.media_id }}>
+    <details class="pick"><summary>Odaberi po slici</summary><div class="thumbs">{% for m in images %}<img src="/p/{{ slug }}/thumb/{{ m.id }}" data-pick="{{ m.id }}" title="{{ m.id }} · {{ m.file.split('/')[-1] }}" alt="{{ m.id }}" loading="lazy" class="{{ 'on' if m.id == s.media_id }}">{% endfor %}</div></details>
+  </div>
   <div><label>Nadnaslov</label><input type="text" name="{{ prefix }}_kicker" value="{{ s.kicker }}"></div>
   <div><label>Pozadina</label><select name="{{ prefix }}_background">{% for b in ("bg", "accent", "ink", "photo_edge") %}<option {{ "selected" if b == s.background }}>{{ b }}</option>{% endfor %}</select></div>
 </div>
@@ -46,7 +49,7 @@
     <button>Dodaj na slajd</button>
   </form>
   <form method="post" action="/p/{{ slug }}/izrada/{{ v.n }}" data-keep>
-    {% for s in v.post.slides %}<div class="slide"><h3>Slajd {{ loop.index }}</h3>{{ slide_fields("s" ~ loop.index0, s, images) }}</div>{% endfor %}
+    {% for s in v.post.slides %}<div class="slide"><h3>Slajd {{ loop.index }}</h3>{{ slide_fields("s" ~ loop.index0, s, images, slug) }}</div>{% endfor %}
     {% if v.post.reel %}
     <div class="slide"><h3>Reel</h3>
       <label>Video</label><select name="clip_media_id">{% for m in videos %}<option value="{{ m.id }}" {{ "selected" if m.id == v.post.reel.clip_media_id }}>{{ m.id }} · {{ m.file.split("/")[-1] }}</option>{% endfor %}</select>
@@ -57,10 +60,12 @@
         <div><label>Položaj</label><select name="o{{ loop.index0 }}_position">{% for p in ("top", "middle", "bottom") %}<option {{ "selected" if p == o.position }}>{{ p }}</option>{% endfor %}</select></div></div>
       {% endfor %}
       <label>Trajanje završnog kadra (s)</label><input type="number" step="0.5" name="end_seconds" value="{{ v.post.reel.end_seconds }}" style="max-width:120px">
-      <h3>Završni kadar</h3>{{ slide_fields("end", v.post.reel.end_slide, images) }}
+      <h3>Završni kadar</h3>{{ slide_fields("end", v.post.reel.end_slide, images, slug) }}
     </div>
     {% endif %}
     <div class="slide">
+      <label>Cilj objave</label><input type="text" name="goal" value="{{ v.post.goal }}">
+      <label>Obrazloženje <span class="hint">ide u objave.md; ispravi ga ako je izmjena promijenila objavu</span></label><textarea name="reason" style="min-height:90px">{{ v.post.reason }}</textarea>
       <label>Opis (caption)</label><textarea name="caption" style="min-height:140px">{{ v.post.caption }}</textarea>
       <div class="grid2">
         <div><label>Hashtagovi</label><input type="text" name="hashtags" value="{{ v.post.hashtags|join(' ') }}"></div>

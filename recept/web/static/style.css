@@ -50,3 +50,10 @@ details{margin:10px 0}summary{cursor:pointer;color:var(--muted)}
 /* while a form is being sent */
 body.busy, body.busy button { cursor: progress; }
 body.busy button { opacity: .6; }
+
+/* slide photo preview and picker */
+img.preview{display:block;max-height:110px;max-width:100%;margin-top:6px;border-radius:6px;border:1px solid var(--line)}
+details.pick summary{cursor:pointer;color:var(--accent);font-size:13px;margin-top:4px}
+.thumbs{display:flex;flex-wrap:wrap;gap:6px;max-height:250px;overflow:auto;padding:6px 0}
+.thumbs img{width:72px;height:72px;object-fit:cover;border-radius:6px;cursor:pointer;border:2px solid transparent}
+.thumbs img.on{border-color:var(--accent)}
