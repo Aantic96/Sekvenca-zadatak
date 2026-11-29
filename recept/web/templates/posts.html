@@ -49,6 +49,10 @@
     <button>Dodaj na slajd</button>
   </form>
   <form method="post" action="/p/{{ slug }}/izrada/{{ v.n }}" data-keep>
+    <div class="slide"><h3>Cilj i obrazloženje <span class="hint">idu u objave.md; ispravi ih ako je izmjena promijenila objavu</span></h3>
+      <label>Cilj objave</label><input type="text" name="goal" value="{{ v.post.goal }}">
+      <label>Obrazloženje</label><textarea name="reason" style="min-height:90px">{{ v.post.reason }}</textarea>
+    </div>
     {% for s in v.post.slides %}<div class="slide"><h3>Slajd {{ loop.index }}</h3>{{ slide_fields("s" ~ loop.index0, s, images, slug) }}</div>{% endfor %}
     {% if v.post.reel %}
     <div class="slide"><h3>Reel</h3>
@@ -64,14 +68,11 @@
     </div>
     {% endif %}
     <div class="slide">
-      <label>Cilj objave</label><input type="text" name="goal" value="{{ v.post.goal }}">
-      <label>Obrazloženje <span class="hint">ide u objave.md; ispravi ga ako je izmjena promijenila objavu</span></label><textarea name="reason" style="min-height:90px">{{ v.post.reason }}</textarea>
       <label>Opis (caption)</label><textarea name="caption" style="min-height:140px">{{ v.post.caption }}</textarea>
       <div class="grid2">
         <div><label>Hashtagovi</label><input type="text" name="hashtags" value="{{ v.post.hashtags|join(' ') }}"></div>
         <div><label>Činjenice cijele objave</label><input type="text" name="fact_ids" value="{{ v.post.fact_ids|join(', ') }}"></div>
       </div>
-      <p class="hint">Cilj: {{ v.post.goal }}<br>Obrazloženje: {{ v.post.reason }}</p>
     </div>
     <p class="row"><button class="primary">Spremi</button> <span class="hint">Slike se ponovno slože na ovom računalu, bez Claudea.</span></p>
   </form>
